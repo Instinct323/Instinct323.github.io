@@ -8,11 +8,12 @@ export function runWhenIdle(
   options: Partial<IdleScheduleOptions> = {},
 ): void {
   const timeout = options.timeout ?? 1000;
+  const scheduleTimeout = window.setTimeout.bind(window);
 
   if ('requestIdleCallback' in window) {
     window.requestIdleCallback(callback, { timeout });
     return;
   }
 
-  window.setTimeout(callback, timeout);
+  scheduleTimeout(callback, timeout);
 }
