@@ -71,12 +71,10 @@ function createStar(x: number, y: number, config: StarfieldEffectConfig): Star {
 }
 
 function resizeCanvas(
-  backgroundCanvas: HTMLCanvasElement,
-  starsCanvas: HTMLCanvasElement,
-  ctxBg: CanvasRenderingContext2D,
-  ctxSt: CanvasRenderingContext2D,
   state: StarfieldState,
+  context: StarfieldContext,
 ): void {
+  const { backgroundCanvas, starsCanvas, ctxBg, ctxSt } = context;
   const dpr = Math.min(window.devicePixelRatio || 1, DPR_CAP);
   state.width = window.innerWidth;
   state.height = window.innerHeight;
@@ -95,13 +93,8 @@ function resizeCanvas(
   ctxSt.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
-function drawBackground(ctxBg: CanvasRenderingContext2D, width: number, height: number): void {
-  ctxBg.clearRect(0, 0, width, height);
-}
-
 function createStars(state: StarfieldState, context: StarfieldContext): void {
   state.stars.length = 0;
-  state.cells = {};
 
   const numberOfStars = starDensities[context.config.starDensity] * state.width * state.height;
 
@@ -110,7 +103,6 @@ function createStars(state: StarfieldState, context: StarfieldContext): void {
     const y = Math.random() * state.height;
     const star = createStar(x, y, context.config);
     state.stars.push(star);
-    getOrCreateCell(state.cells, Math.floor(star.x / context.cellSize), Math.floor(star.y / context.cellSize)).push(star);
   }
 }
 
@@ -168,12 +160,10 @@ function shouldDrawConnection(
   star: Star,
   otherStar: Star,
   pointer: PointerState,
+  distance: number,
   maxDistance: number,
   mouseRadius: number,
 ): boolean {
-  if (otherStar === star) return false;
-
-  const distance = calculateDistance(star.x, star.y, otherStar.x, otherStar.y);
   let pointerDistance = Infinity;
 
   if (pointer.x !== null && pointer.y !== null) {
@@ -189,12 +179,12 @@ function drawConnectionLine(
   ctxSt: CanvasRenderingContext2D,
   config: StarfieldEffectConfig,
   starRgb: { r: number; g: number; b: number },
+  distance: number,
 ): void {
   ctxSt.beginPath();
   ctxSt.moveTo(star.x, star.y);
   ctxSt.lineTo(otherStar.x, otherStar.y);
 
-  const distance = calculateDistance(star.x, star.y, otherStar.x, otherStar.y);
   const opacity = calculateConnectionOpacity(distance, config.maxDistance, config.linkOpacity);
   ctxSt.strokeStyle = `rgba(${starRgb.r}, ${starRgb.g}, ${starRgb.b}, ${opacity})`;
   ctxSt.lineWidth = config.lineThickness;
@@ -208,10 +198,13 @@ function processNeighbourCell(
   context: StarfieldContext,
 ): void {
   neighbourCell.forEach((otherStar) => {
-    if (!shouldDrawConnection(star, otherStar, state.pointer, context.config.maxDistance, context.config.mouseRadius)) {
+    if (otherStar === star) return;
+
+    const distance = calculateDistance(star.x, star.y, otherStar.x, otherStar.y);
+    if (!shouldDrawConnection(star, otherStar, state.pointer, distance, context.config.maxDistance, context.config.mouseRadius)) {
       return;
     }
-    drawConnectionLine(star, otherStar, context.ctxSt, context.config, context.starRgb);
+    drawConnectionLine(star, otherStar, context.ctxSt, context.config, context.starRgb, distance);
   });
 }
 
@@ -302,10 +295,9 @@ function handleVisibilityChange(state: StarfieldState, context: StarfieldContext
 }
 
 function handleResize(state: StarfieldState, context: StarfieldContext): void {
-  state.stars.length = 0;
   state.cells = {};
-  resizeCanvas(context.backgroundCanvas, context.starsCanvas, context.ctxBg, context.ctxSt, state);
-  drawBackground(context.ctxBg, state.width, state.height);
+  resizeCanvas(state, context);
+  context.ctxBg.clearRect(0, 0, state.width, state.height);
   createStars(state, context);
 }
 
@@ -378,9 +370,7 @@ export function initStarfieldCore(
     cellSize: config.maxDistance,
   };
 
-  resizeCanvas(backgroundCanvas, starsCanvas, ctxBg, ctxSt, state);
-  drawBackground(ctxBg, state.width, state.height);
-  createStars(state, context);
+  handleResize(state, context);
   state.rafId = requestAnimationFrame(() => animateStars(state, context));
 
   const handlers: StarfieldEventHandlers = {

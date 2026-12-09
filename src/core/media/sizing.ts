@@ -112,10 +112,6 @@ function normalizeInferredWidths(inferredWidths: number[], key: string): number[
   );
 }
 
-function computeScaledTargetWidth(inferredWidths: number[], dprScale: number): number {
-  return Math.ceil(Math.max(...inferredWidths) * dprScale);
-}
-
 /**
  * Selects the smallest candidate that satisfies the target width.
  * If the target exceeds every candidate, returns the maximum candidate.
@@ -170,7 +166,7 @@ export function selectCandidateWidthsByPolicy(input: CandidateWidthPolicyInput):
   const normalizedScale = assertPositiveScale(dprScale, `${key}.dprScale`);
   const normalizedCandidates = normalizeCandidateWidths(candidateWidths, key, maxSelectableWidth);
   const normalizedInferred = normalizeInferredWidths(inferredWidths, key);
-  const targetWidth = computeScaledTargetWidth(normalizedInferred, normalizedScale);
+  const targetWidth = Math.ceil(Math.max(...normalizedInferred) * normalizedScale);
   const selected = selectSingleBucket(normalizedCandidates, targetWidth);
 
   return [selected];
@@ -256,9 +252,5 @@ export function computeCarouselInferredWidths(slideWidth: ResponsiveSlideWidthPe
  * `selectCandidateWidthsByPolicy` for non-homepage surfaces (photography gallery).
  */
 export function computeGalleryWidthsFromGrid(grid: MediaConfig['grid']): number[] {
-  return computeGridCellWidths(grid, {
-    mobile: RESPONSIVE_VIEWPORT_WIDTHS.mobile,
-    tablet: RESPONSIVE_VIEWPORT_WIDTHS.tablet,
-    desktop: RESPONSIVE_VIEWPORT_WIDTHS.desktop,
-  });
+  return computeGridCellWidths(grid, RESPONSIVE_VIEWPORT_WIDTHS);
 }

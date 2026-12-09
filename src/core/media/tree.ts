@@ -30,36 +30,30 @@ function appendImageToCategoryMap(
     return;
   }
 
-  if (!categoryMap.has(parsed.categoryId)) {
-    categoryMap.set(parsed.categoryId, {
+  let category = categoryMap.get(parsed.categoryId);
+  if (!category) {
+    category = {
       id: parsed.categoryId,
       title: parsed.categoryTitle,
       testId: `gallery-${parsed.categoryId}`,
       images: [],
       albumsMap: new Map<string, MediaAlbum>(),
-    });
-  }
-
-  const category = categoryMap.get(parsed.categoryId);
-  if (!category) {
-    throw new Error(`Category ${parsed.categoryId} missing after creation`);
+    };
+    categoryMap.set(parsed.categoryId, category);
   }
 
   image.alt = image.alt || parsed.alt;
   image.album = parsed.album;
 
   if (parsed.album) {
-    if (!category.albumsMap.has(parsed.album)) {
-      category.albumsMap.set(parsed.album, {
+    let album = category.albumsMap.get(parsed.album);
+    if (!album) {
+      album = {
         id: parsed.album.toLowerCase().replace(/\s+/g, '-'),
         title: parsed.album,
         images: [],
-      });
-    }
-
-    const album = category.albumsMap.get(parsed.album);
-    if (!album) {
-      throw new Error(`Album ${parsed.album} missing after creation`);
+      };
+      category.albumsMap.set(parsed.album, album);
     }
 
     album.images.push(image);

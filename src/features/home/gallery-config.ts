@@ -1,4 +1,4 @@
-import { assertStrictlyIncreasingPositiveWidths, IMAGE_MEDIUM_WIDTHS_KEY, selectCandidateWidthsByPolicy } from '~/core/media/sizing';
+import { IMAGE_MEDIUM_WIDTHS_KEY, selectCandidateWidthsByPolicy } from '~/core/media/sizing';
 import { assertPositiveScale, assertPositiveInteger, assertString } from '~/core/validation/assert';
 import type { MediaConfig } from '~/features/site/types';
 import type { HomePageImageConfig } from '~/features/site/image-config';
@@ -55,12 +55,11 @@ export function getValidatedHomepageGalleryConfig(
     'image.dprScale.medium',
   );
 
-  const calculatedWidths = calculateCarouselWidths(
+  const widths = calculateCarouselWidths(
     carousel.visual.slideWidth,
     globalImage.widths.medium,
     homepageDprScale,
   );
-  const widths = assertStrictlyIncreasingPositiveWidths(calculatedWidths, 'calculated carousel widths');
 
   const resolvedFeatured = featured.map((entry, index) => {
     const rawPath = typeof entry === 'string' ? entry.trim() : '';

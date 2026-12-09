@@ -55,8 +55,7 @@ export function bootstrapDeferredMounts(options: DeferredMountBootstrapOptions):
   const runtimeConfig = parseBootstrapConfig(serializedConfig);
   initDeferredMounts({
     selector: buildDeferredMountGroupSelector(mountGroup),
-    rootMargin: runtimeConfig.rootMargin,
-    mountDelayMs: runtimeConfig.mountDelayMs,
+    ...runtimeConfig,
   });
 }
 

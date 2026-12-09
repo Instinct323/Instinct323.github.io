@@ -6,7 +6,7 @@ import type { ResolvedProfileData } from '~/features/about/types';
 import { computeContentImageOptionsFromConfig } from '~/core/media/surface';
 import { loadContentImageResolved } from '~/core/media/image';
 import { renderMarkdown } from '~/core/content/markdown-renderer';
-import { AVATAR_JPG, AVATAR_RELATIVE_PATH } from '~/core/content/paths';
+import { AVATAR_RELATIVE_PATH } from '~/core/content/paths';
 import { extractRequiredProfile } from '~/core/profile';
 import { loadMediaConfig } from '~/features/site/config-loader';
 import type { MediaConfig } from '~/features/site/types';
@@ -23,11 +23,9 @@ async function loadAboutPageFrame(): Promise<Omit<AboutPageData, 'avatarImage'>>
 }
 
 export async function loadAboutPageFrameWithMedia(): Promise<Omit<AboutPageData, 'avatarImage'> & { mediaConfig: MediaConfig }> {
-  const [aboutFrame, mediaConfig] = await Promise.all([
-    loadAboutPageFrame(),
-    loadMediaConfig(),
-  ]);
-  return { ...aboutFrame, mediaConfig };
+  const aboutFrame = loadAboutPageFrame();
+  const mediaConfig = loadMediaConfig();
+  return { ...await aboutFrame, mediaConfig };
 }
 
 export async function loadAboutAvatarImage(
@@ -38,10 +36,6 @@ export async function loadAboutAvatarImage(
     alt: profileData.name,
   });
   const avatarImage = loadContentImageResolved(AVATAR_RELATIVE_PATH, aboutImageOptions);
-
-  if (!avatarImage) {
-    throw new Error(`Missing about avatar image: ${AVATAR_JPG}`);
-  }
 
   return avatarImage;
 }

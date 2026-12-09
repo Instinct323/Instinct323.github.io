@@ -5,11 +5,8 @@ import { extractRequiredProfile } from '~/core/profile';
 import type { HomePageData } from '~/features/home/types';
 
 export async function loadHomePage(): Promise<HomePageData> {
-  const [profileData, homepageConfig] = await Promise.all([
-    loadProfile(),
-    loadHomepageConfig(),
-  ]);
-
+  const profileData = loadProfile();
+  const homepageConfig = loadHomepageConfig();
   const site = loadSiteConfig();
 
   return {

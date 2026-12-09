@@ -9,12 +9,10 @@ export interface LayoutFrameData {
 }
 
 export async function loadLayoutFrame(): Promise<LayoutFrameData> {
-  const [siteMetadata, mediaConfig, musicConfig, effectsConfig] = await Promise.all([
-    loadSiteMetadata(),
-    loadMediaConfig(),
-    loadMusicConfig(),
-    loadEffectsConfig(),
-  ]);
+  const siteMetadata = loadSiteMetadata();
+  const mediaConfig = loadMediaConfig();
+  const musicConfig = loadMusicConfig();
+  const effectsConfig = await loadEffectsConfig();
 
   return { siteMetadata, mediaConfig, musicConfig, effectsConfig };
 }

@@ -11,6 +11,36 @@ describe('initDeferredMountGroupSafely', () => {
       ),
     ).not.toThrow();
   });
+
+  it('logs a malformed payload without blocking another group', () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const invalid = document.createElement('div');
+    invalid.className = 'invalid-deferred-config';
+    invalid.dataset.lazyConfig = '{';
+    const valid = document.createElement('div');
+    valid.className = 'valid-deferred-config';
+    valid.dataset.lazyConfig = JSON.stringify({ rootMargin: '0px', mountDelayMs: 0 });
+    document.body.append(invalid, valid);
+
+    try {
+      expect(() => {
+        initDeferredMountGroupSafely(
+          { containerSelector: '.invalid-deferred-config', configDataKey: 'lazyConfig', mountGroup: 'invalid' },
+          'invalid',
+        );
+        initDeferredMountGroupSafely(
+          { containerSelector: '.valid-deferred-config', configDataKey: 'lazyConfig', mountGroup: 'valid' },
+          'valid',
+        );
+      }).not.toThrow();
+      expect(log).toHaveBeenCalledTimes(1);
+      expect(log.mock.calls[0][0]).toBe('Failed to initialize invalid deferred loading:');
+    } finally {
+      log.mockRestore();
+      invalid.remove();
+      valid.remove();
+    }
+  });
 });
 
 describe('initDeferredMounts', () => {

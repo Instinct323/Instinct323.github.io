@@ -9,9 +9,6 @@ export async function loadMediaTree(mediaConfig: MediaConfig): Promise<MediaTree
 
   return loadMediaTreeFromGallery(mediaConfig.grid, galleryImageOptions, (path, options) => {
     const imageAsset = loadContentImageResolved(path, options);
-    if (!imageAsset) {
-      throw new Error(`gallery image unresolved: ${path}`);
-    }
     return {
       path: imageAsset.path,
       alt: imageAsset.alt,

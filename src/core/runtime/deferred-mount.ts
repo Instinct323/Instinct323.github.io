@@ -75,14 +75,8 @@ function mountDeferredNode(node: HTMLElement): void {
  * shift and a flash of unstyled content.
  */
 function waitForMountedContent(node: HTMLElement, host: HTMLElement): void {
-  const mountedImages = Array.from(host.querySelectorAll<HTMLImageElement>('img'));
-
-  if (mountedImages.length === 0) {
-    node.dataset.deferredState = DEFERRED_MOUNT_STATE.loaded;
-    return;
-  }
-
-  const pendingImages = mountedImages.filter((image) => !image.complete);
+  const pendingImages = Array.from(host.querySelectorAll<HTMLImageElement>('img'))
+    .filter((image) => !image.complete);
   if (pendingImages.length === 0) {
     node.dataset.deferredState = DEFERRED_MOUNT_STATE.loaded;
     return;

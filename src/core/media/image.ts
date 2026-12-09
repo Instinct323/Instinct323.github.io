@@ -57,6 +57,10 @@ export function resolveContentImageMetadata(path: string): ImageMetadata | null 
     return null;
   }
 
+  return resolveNormalizedContentImageMetadata(normalizedPath);
+}
+
+function resolveNormalizedContentImageMetadata(normalizedPath: string): ImageMetadata | null {
   const directMatch = CONTENT_IMAGE_MODULES[`${CONTENT_MODULE_KEY_PREFIX}${normalizedPath}`]?.default;
   if (directMatch) {
     return directMatch;
@@ -93,15 +97,19 @@ export function parseMediaPath(path: string): ParsedMediaPath | null {
   };
 }
 
-function fallbackAltFromContentPath(path: string): string {
-  const normalizedPath = normalizeContentImagePath(path);
+function resolveContentImageAlt(path: string, alt?: string): string {
+  const normalizedAlt = typeof alt === 'string' ? alt.trim() : '';
+  if (normalizedAlt) {
+    return normalizedAlt;
+  }
 
+  const normalizedPath = normalizeContentImagePath(path);
   if (!normalizedPath) {
     return 'Image';
   }
 
   if (normalizedPath.startsWith(PHOTOGRAPHY_MODULE_KEY_PREFIX)) {
-    const parsed = parseMediaPath(`../../content/${normalizedPath}`);
+    const parsed = parseMediaPath(normalizedPath);
     if (parsed?.alt) {
       return parsed.alt;
     }
@@ -109,11 +117,6 @@ function fallbackAltFromContentPath(path: string): string {
 
   const filename = normalizedPath.split('/').pop();
   return filename ? slugToTitle(filenameWithoutExt(filename)) : 'Image';
-}
-
-function resolveContentImageAlt(path: string, alt?: string): string {
-  const normalizedAlt = typeof alt === 'string' ? alt.trim() : '';
-  return normalizedAlt || fallbackAltFromContentPath(path);
 }
 
 /** Scales the source image width so its longest edge does not exceed maxLongEdge, preserving aspect ratio. */
@@ -136,7 +139,7 @@ function computeResponsiveWidths(source: ImageMetadata, options: ContentImageOpt
 
   widths.push(maxWidth);
 
-  return Array.from(new Set(widths)).sort((a, b) => a - b);
+  return widths;
 }
 
 /** Builds responsive width metadata and validates format/quality before generating the responsive descriptor. */
@@ -163,13 +166,13 @@ function createContentImageResponsive(source: ImageMetadata, options: ContentIma
 }
 
 /** Builds a complete ContentImage with responsive metadata from a content path. */
-export function loadContentImageResolved(path: string, options: ContentImageOptions): ContentImage | null {
+export function loadContentImageResolved(path: string, options: ContentImageOptions): ContentImage {
   const normalizedPath = normalizeContentImagePath(path);
-  const source = resolveContentImageMetadata(path);
 
   if (!normalizedPath) {
     throw new Error(`[loadContentImageResolved] rejected path (failed normalize): ${path}`);
   }
+  const source = resolveNormalizedContentImageMetadata(normalizedPath);
   if (!source) {
     throw new Error(`[loadContentImageResolved] no image metadata matched path: ${normalizedPath}`);
   }
@@ -185,22 +188,18 @@ export function loadContentImageResolved(path: string, options: ContentImageOpti
   };
 }
 
-function withFallbackWidth(widths: number[], fallback: number): number[] {
-  return widths.length > 0 ? widths : [fallback];
-}
-
 /** Caps explicit widths to the source image width. Falls back to the full source width when every explicit width is larger, so the responsive set is never empty. */
 function capWidthsBySourceWidth(widths: number[], sourceWidth: number): number[] {
   const bounded = widths.filter((width) => width <= sourceWidth);
-  return withFallbackWidth(bounded, sourceWidth);
+  return bounded.length > 0 ? bounded : [sourceWidth];
 }
 
 /** Normalizes responsive widths, deduplicates, and falls back to the full image width when the set would otherwise be empty (e.g. all widths were filtered out as invalid or oversized). */
 function computeRenderableWidths(image: ContentImage): number[] {
   const responsiveWidths = image.responsive.widths
-    .filter((width) => Number.isInteger(width) && width > 0 && width <= image.width);
+    .filter((width) => Number.isInteger(width) && width > 0);
   const normalizedWidths = Array.from(new Set(responsiveWidths)).sort((a, b) => a - b);
-  return withFallbackWidth(normalizedWidths, image.width);
+  return capWidthsBySourceWidth(normalizedWidths, image.width);
 }
 
 /** Generates Astro-optimized image variants and srcset for responsive rendering. */
