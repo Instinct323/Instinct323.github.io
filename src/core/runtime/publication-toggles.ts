@@ -62,4 +62,50 @@ export function initPublicationPanelToggles(): void {
   });
 }
 
+/** Highlights the sticky alphaXiv link when publications are nearby or hovered. */
+export function initPublicationLinkCue(): void {
+  const publications = document.querySelector<HTMLElement>('.publication-section');
+  const links = document.querySelector<HTMLElement>('.links-section');
+  if (!publications || !links) return;
+
+  let mousePosition: { x: number; y: number } | null = null;
+  const update = (): void => {
+    const bounds = publications.getBoundingClientRect();
+    const mouseInside = mousePosition !== null
+      && mousePosition.x >= bounds.left && mousePosition.x < bounds.right
+      && mousePosition.y >= bounds.top && mousePosition.y < bounds.bottom;
+    const distance = bounds.top - links.getBoundingClientRect().bottom;
+    const threshold = 1.5 * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const aboveLinks = links.getBoundingClientRect().top - bounds.bottom;
+    links.toggleAttribute('data-publication-cue', aboveLinks <= threshold && (mouseInside || distance <= threshold));
+  };
+
+  let frame = 0;
+  const scheduleUpdate = (): void => {
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      update();
+    });
+  };
+
+  window.addEventListener('scroll', scheduleUpdate, { passive: true });
+  window.addEventListener('resize', scheduleUpdate);
+  publications.addEventListener('pointerenter', (event) => {
+    if (event.pointerType !== 'mouse') return;
+    mousePosition = { x: event.clientX, y: event.clientY };
+    update();
+  });
+  publications.addEventListener('pointermove', (event) => {
+    if (event.pointerType !== 'mouse') return;
+    mousePosition = { x: event.clientX, y: event.clientY };
+    scheduleUpdate();
+  });
+  publications.addEventListener('pointerleave', () => {
+    mousePosition = null;
+    update();
+  });
+  update();
+}
+
 

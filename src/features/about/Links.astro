@@ -27,7 +27,13 @@ const validLinks = (links ?? []).filter((link) => link.value && link.value.trim(
           );
         }
         return (
-          <a class="pill link-pill" href={link.value} target="_blank" rel="noopener noreferrer">
+          <a
+            class="pill link-pill"
+            data-link-key={link.key}
+            href={link.value}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             <span class="pill-icon" set:html={icon} />
             <span class="pill-label">{link.key}</span>
           </a>
@@ -38,6 +44,12 @@ const validLinks = (links ?? []).filter((link) => link.value && link.value.trim(
 )}
 
 <style>
+  .links-section {
+    position: sticky;
+    top: calc(var(--header-height) + 1rem);
+    z-index: 10;
+  }
+
   .links-scroll {
     display: flex;
     gap: 0.5rem;
@@ -49,6 +61,29 @@ const validLinks = (links ?? []).filter((link) => link.value && link.value.trim(
     gap: 0.375rem;
     white-space: nowrap;
   }
+
+  .links-section:global([data-publication-cue])
+    .link-pill[data-link-key="alphaxiv" i]:not(:hover):not(:focus-visible) {
+    background: var(--pill-hover-bg);
+    animation: alphaxiv-breathe 2.4s ease-in-out infinite;
+  }
+
+  @keyframes alphaxiv-breathe {
+    0%, 100% {
+      background: var(--glass-bg);
+    }
+    50% {
+      background: var(--pill-hover-bg);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .links-section:global([data-publication-cue])
+      .link-pill[data-link-key="alphaxiv" i]:not(:hover):not(:focus-visible) {
+      animation: none;
+    }
+  }
+
   .pill-icon {
     display: inline-flex;
     width: 16px;

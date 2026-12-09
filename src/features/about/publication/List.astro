@@ -11,7 +11,7 @@ interface Props {
 const { publications, highlightAuthor } = Astro.props;
 ---
 
-<section data-testid="about-publications" class="card">
+<section data-testid="about-publications" class="card publication-section">
   <h2 class="section-heading">Publications</h2>
   {publications.length === 0 ? (
     <p class="empty">No publications yet.</p>
@@ -268,6 +268,10 @@ const { publications, highlightAuthor } = Astro.props;
 
 <script>
   // Wire up expand/collapse toggles for abstracts and videos.
-  import { initPublicationPanelToggles } from '~/core/runtime/publication-toggles';
+  import {
+    initPublicationLinkCue,
+    initPublicationPanelToggles,
+  } from '~/core/runtime/publication-toggles';
   initPublicationPanelToggles();
+  initPublicationLinkCue();
 </script>
