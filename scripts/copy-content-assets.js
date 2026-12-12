@@ -56,10 +56,6 @@ export function clearContentAssetOutputs(targetPublicDir) {
 
 function copyContentAssets() {
   const musicFileName = loadMusicFileName();
-  if (!existsSync(contentDir)) {
-    throw new Error('Content directory missing: content');
-  }
-
   const dirsWithMarkdown = findDirectoriesWithMarkdown(contentDir);
   clearContentAssetOutputs(publicDir);
 
@@ -90,34 +86,22 @@ function copyContentAssets() {
 }
 
 function findDirectoriesWithMarkdown(startDir) {
-  const results = [];
-  const entries = readdirSync(startDir);
+  const directories = [];
   let hasMarkdown = false;
 
-  for (const entry of entries) {
+  for (const entry of readdirSync(startDir)) {
     const fullPath = join(startDir, entry);
     const stat = statSync(fullPath);
 
     if (stat.isFile() && entry.endsWith('.md')) {
       hasMarkdown = true;
     }
-  }
-
-  if (hasMarkdown) {
-    results.push(startDir);
-  } else {
-    for (const entry of entries) {
-      const fullPath = join(startDir, entry);
-      const stat = statSync(fullPath);
-
-      if (stat.isDirectory()) {
-        const subDirResults = findDirectoriesWithMarkdown(fullPath);
-        results.push(...subDirResults);
-      }
+    if (stat.isDirectory()) {
+      directories.push(fullPath);
     }
   }
 
-  return results;
+  return hasMarkdown ? [startDir] : directories.flatMap(findDirectoriesWithMarkdown);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

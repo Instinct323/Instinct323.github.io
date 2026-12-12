@@ -2,7 +2,6 @@ import argparse
 import shutil
 import shlex
 import subprocess
-from datetime import datetime
 from pathlib import Path
 import time
 
@@ -16,7 +15,7 @@ def execute(cmd, check=True):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description="Publish a report into content/blog/ and push it to git")
-    parser.add_argument("file", type=str, help="Report file path")
+    parser.add_argument("file", help="Report file path")
     args = parser.parse_args()
 
     file = Path(args.file).resolve()
