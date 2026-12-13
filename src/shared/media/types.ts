@@ -1,5 +1,4 @@
 import type { ImageMetadata } from 'astro';
-import type { GridDefinition } from './sizing';
 
 export interface ImagePolicy {
   format: string;
@@ -13,11 +12,6 @@ export interface ImagePolicy {
     medium: number;
     high: number;
   };
-}
-
-export interface SurfaceConfig {
-  grid: GridDefinition;
-  image: ImagePolicy;
 }
 
 export interface ContentImageOptions {
@@ -45,31 +39,4 @@ export interface ContentImage {
   height: number;
   aspectRatio: number;
   responsive: ContentImageResponsive;
-}
-
-export interface MediaImage extends ContentImage {
-  caption?: string;
-  album?: string;
-}
-
-/** A named collection of related media images (e.g. a photography album). */
-export interface MediaAlbum {
-  id: string;
-  title: string;
-  images: MediaImage[];
-}
-
-/** A top-level photography category containing flat images and optional sub-albums. */
-export interface MediaCategory {
-  id: string;
-  title: string;
-  testId: string;
-  images: MediaImage[];
-  albums?: MediaAlbum[];
-}
-
-/** The full photography media tree: categories with their grid layout settings. */
-export interface MediaTree {
-  categories: MediaCategory[];
-  grid: GridDefinition;
 }

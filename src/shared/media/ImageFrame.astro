@@ -40,8 +40,8 @@ const { placeholderEffectName, preview } = Astro.props;
     opacity: 0;
   }
 
-  /* Keep the sized frame in layout and observe it, not the hidden image.
-     Native lazy loading otherwise fetches many screens of gallery/carousel images. */
+  /* Gate only lazy images on the sized frame's viewport proximity.
+     Eager images request natively without waiting for the observer. */
   :global(html[data-image-viewport]) .image-loading-frame:not([data-image-visible]) > :global(img[loading="lazy"]) {
     display: none;
   }

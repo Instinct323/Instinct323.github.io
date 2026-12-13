@@ -6,19 +6,31 @@ export function initImageLoading(root: ParentNode): () => void {
     const placeholder = frame.querySelector<HTMLElement>('[data-image-placeholder]');
     if (!image || !placeholder || frame.dataset.imageState) return;
 
-    let decoding = false;
+    let decoding: { source: string } | undefined;
     let disposed = false;
     const settle = (state: 'loaded' | 'error'): void => {
       if (disposed || frame.dataset.imageState !== 'loading') return;
       frame.dataset.imageState = state;
       placeholder.hidden = true;
-      image.removeEventListener('load', loaded);
-      image.removeEventListener('error', failed);
+      decoding = undefined;
+      // A responsive request can reject decode before currentSrc changes.
+      if (state === 'loaded') {
+        image.removeEventListener('load', loaded);
+        image.removeEventListener('error', failed);
+      }
     };
     const loaded = (): void => {
-      if (decoding || frame.dataset.imageState !== 'loading') return;
-      decoding = true;
-      void image.decode().then(() => settle('loaded'), () => settle('error'));
+      const source = image.currentSrc || image.src;
+      if (disposed || decoding?.source === source || frame.dataset.imageState === 'loaded') return;
+      const request = { source };
+      decoding = request;
+      frame.dataset.imageState = 'loading';
+      placeholder.hidden = false;
+      const decoded = (state: 'loaded' | 'error'): void => {
+        if (decoding !== request || (image.currentSrc || image.src) !== source) return;
+        settle(state);
+      };
+      void image.decode().then(() => decoded('loaded'), () => decoded('error'));
     };
     const failed = (): void => settle('error');
     frame.dataset.imageState = 'loading';
@@ -54,12 +66,14 @@ export const imageViewportBootstrap = `(() => {
         entry.target.setAttribute('data-image-visible', '');
         observer.unobserve(entry.target);
       }
-    })
+    }, { rootMargin: '80px 0px' })
     : null;
   const start = () => {
     cleanupImages = initialize(document);
     if (observer) {
-      document.querySelectorAll('[data-image-frame]').forEach((frame) => observer.observe(frame));
+      document.querySelectorAll('[data-image-frame]').forEach((frame) => {
+        if (frame.querySelector('img[loading="lazy"]')) observer.observe(frame);
+      });
     }
   };
   document.addEventListener('astro:before-swap', () => {

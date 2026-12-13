@@ -39,7 +39,6 @@ bun run preview
 ```text
 ├── content/       # about, background, blog/{slug}, music, photography, pub-root
 │   └── config.jsonc
-├── scripts/
 ├── src/
 │   ├── app/       # Persistent shell, navigation, site configuration, background and music
 │   ├── features/  # About, Blog, Home (including Swiper) and Photography
@@ -50,18 +49,21 @@ bun run preview
 └── package.json
 ```
 
-Routes compose the shell and page features. Keep features independent of each other and of `app/`. Both layers can use `shared/`, which must not import either one. Keep filesystem access and asset generation out of browser entry points.
+Routes compose the shell and page features. Keep features independent of each other and of `app/`. Both layers can use `shared/`, which must not import either one. ESLint checks these boundaries for relative and `~/` imports, including literal dynamic imports and re-exports. Keep filesystem access and asset generation out of browser entry points.
 
 ## Site Configuration
 
 - `content/config.jsonc`: `src/app/config.ts` separates parsing from file/music checks; Astro calls `readSiteConfig()`. Pages share validated site/media settings through `src/app/site.ts`. `metadata.siteUrl` drives site URL/SEO. Missing required fields fail with filename and field. Config edits restart the dev server; other content uses Vite invalidation.
 - `home.layout.sectionOrder`: nonempty; `hero`/`carousel` in either order, each at most once. Duplicates are rejected here, in `navigation.order`, and in `home.editorialHero.deckFields`.
+- `navigation.routes.{key}.href`: use `/` or a site path without a trailing slash, query or fragment (e.g. `/about`). The header adds the trailing slash. `navigation.order` may be empty.
+- `home.featuredMedia.items`: paths relative to `content/photography/`. Set each `carousel.visual.slideWidth` to a percentage greater than zero and at most 100%. Home uses these percentages and `home.layout.contentWidth` to derive image sizes. Keep the container caps, padding and breakpoints in `src/features/home/home.ts` aligned with the layout CSS. Features own their layout-specific image sizes; `shared/media` selects candidates from the image policy.
 - `music`: bare `.ogg` filename in `content/music/`. Build validates/publishes only that asset through static `music/[file].ts` at `/music/{URL-encoded filename}`. Development uses the same endpoint; neither copies content into `public/`.
 
 ## Content and Publishing
 
 - Put attachments in `assets/` beside articles or `content/about/introduction.md`; use relative links, e.g. `![Figure](assets/figure.png)`. Only referenced attachments publish under `/markdown-assets/`, preserving queries/fragments. Cross-post `README.md` links resolve to article URLs.
 - Markdown, private JSON/JSONC are build-time only. `content/pub-root/` (Astro's `publicDir`) publishes unchanged, including intentionally public JSON. Public files must not collide with generated pages, attachments, music or sitemap routes.
+- Blog frontmatter requires a non-empty `title`; optional `date` must be parseable and optional `weight` must be finite. Omitted dates stay undated (never inferred from slugs); omitted weights default to zero. Publications require a non-empty `title`, a parseable `date` (including `YYYY-MM`) and non-empty `authors`. Optional publication strings and link names/values must be non-empty when supplied; missing optional fields and empty link maps are allowed. Invalid supplied metadata fails instead of being silently discarded.
 
 ## Navigation and Blog Routes
 
@@ -73,11 +75,11 @@ Routes compose the shell and page features. Keep features independent of each ot
 
 ## Progressive Interaction
 
-- **Images:** native HTML with intrinsic dimensions, not mounted templates. Shared Sharp generates source-derived inline 24px image/32px background previews; the SVG loading animation remains. Home/Photography reveal on viewport entry, limiting offscreen downloads independently of carousel/loaders. Without scripts or an observer, native lazy loading applies. `image.lazyLoad.rootMargin` is unused.
+- **Images:** native HTML with intrinsic dimensions, not mounted templates. Shared Sharp generates source-derived inline 24px image/32px background previews; the SVG loading animation remains. The first Home slide loads eagerly at high priority. Other slides and Photography images load near the viewport, with a small vertical margin and no horizontal margin. Without scripts or an observer, lazy images use native loading. `image.lazyLoad.rootMargin` is unused.
 - **Home:** the title and carousel enter in sequence on the first direct visit per tab. Same-site returns, reduced motion and script-free visits show the content immediately.
 - **Shared shell:** keep the background in the same view-transition snapshot as the translucent header. Giving the background its own snapshot changes what the header can blur. Home shading belongs to the persistent page stage below the header; reduced motion skips its transition.
-- **Carousel:** retains Swiper prewarm/reduced-motion. The active slide reuses its inline preview for ambient light without fetching another image. Before initialization/without JavaScript: native horizontal scrolling, per-image fragment links, hidden inactive controls. If a fallback link is focused during initialization, move focus to the named viewport before hiding links.
-- **Shared controls:** publication panels load only on About. Preserve starfield/native record button; playback restoration is source-scoped and never autoplays.
+- **Carousel:** retains Swiper prewarm/reduced-motion. If the module fails to load, pointer entry or focus can retry it. The active slide reuses its inline preview for ambient light without fetching another image. Before initialization/without JavaScript: native horizontal scrolling, per-image fragment links, hidden inactive controls. If a fallback link is focused during initialization, move focus to the named viewport before hiding links.
+- **Shared controls:** publication panels load only on About. Preserve the starfield and native record button. The persistent player creates one audio element at initialization. Keep it out of static route HTML: parsing a new audio element on each navigation can retain whole documents in Chromium. Preload metadata after window load, or immediately for a track with saved progress. The play button works before load. Playback restoration is source-scoped and never autoplays.
 - **Backgrounds:** files/output settings unchanged. On initial entry, the 30px blurred preview remains until the low-priority full image decodes, then the full image fades in over 800 ms. Client navigation retains the live background, including any decode in progress. Same-origin document loads and history traversal skip the entrance fade. Failures retain previews; reduced motion skips fading; without JavaScript, show full backgrounds. URLs are defined once in HTML/CSS, never restored from session storage.
 
 ## References

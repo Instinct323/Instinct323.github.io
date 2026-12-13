@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initRecordControl } from '~/app/music/record-control';
 
@@ -10,15 +11,19 @@ describe('record progress and native button control', () => {
 
   beforeEach(() => {
     sessionStorage.clear();
-    document.body.innerHTML = `<div data-record-control>
+    document.body.innerHTML = `<div data-record-control
+      data-record-src="/music/current.ogg" data-record-type='audio/ogg; codecs="vorbis"'>
       <button type="button" data-record-button></button>
-      <audio data-record-audio><source src="/music/current.ogg" type='audio/ogg; codecs="vorbis"'></audio>
       <span data-record-status></span>
     </div>`;
-    audio = document.querySelector('audio')!;
+    audio = document.createElement('audio');
+    const createElement = document.createElement.bind(document);
+    vi.spyOn(document, 'createElement').mockImplementation((tagName, options) =>
+      tagName === 'audio' ? audio : createElement(tagName, options));
+    vi.spyOn(document, 'readyState', 'get').mockReturnValue('loading');
     button = document.querySelector('button')!;
     status = document.querySelector('[data-record-status]')!;
-    key = `site-record-control-current-time-v1:${document.querySelector('source')!.src}`;
+    key = `site-record-control-current-time-v1:${new URL('/music/current.ogg', document.baseURI).href}`;
     Object.defineProperties(audio, {
       duration: { value: 120 },
       readyState: { value: HTMLMediaElement.HAVE_METADATA, writable: true },
@@ -45,11 +50,102 @@ describe('record progress and native button control', () => {
 
   afterEach(() => {
     for (const [event, listener] of listeners.mock.calls) {
-      if (event === 'pagehide') window.removeEventListener(event, listener as EventListener);
+      if (event === 'pagehide' || event === 'load') {
+        window.removeEventListener(event, listener as EventListener);
+      }
     }
     vi.restoreAllMocks();
     sessionStorage.clear();
     document.body.innerHTML = '';
+  });
+
+  it('mounts one runtime audio from root attributes and initializes only once', () => {
+    expect(document.querySelector('audio')).toBeNull();
+    initRecordControl();
+    initRecordControl();
+    expect(document.querySelectorAll('audio')).toHaveLength(1);
+    expect(document.querySelector('[data-record-audio]')).toBe(audio);
+    expect(audio.dataset.testid).toBe('record-control-audio');
+    expect(audio.querySelector('source')?.getAttribute('src')).toBe('/music/current.ogg');
+    expect(audio.querySelector('source')?.type).toBe('audio/ogg; codecs="vorbis"');
+    expect(audio.preload).toBe('none');
+    expect(audio.load).not.toHaveBeenCalled();
+  });
+
+  it('immediately preloads metadata for saved positive progress and restores it when metadata arrives', () => {
+    Object.assign(audio, { readyState: HTMLMediaElement.HAVE_NOTHING });
+    sessionStorage.setItem(key, '17.5');
+    initRecordControl();
+    expect(audio.currentTime).toBe(0);
+    expect(audio.preload).toBe('metadata');
+    expect(audio.load).not.toHaveBeenCalled();
+    window.dispatchEvent(new Event('load'));
+    expect(audio.preload).toBe('metadata');
+    expect(audio.load).not.toHaveBeenCalled();
+    Object.assign(audio, { readyState: HTMLMediaElement.HAVE_METADATA });
+    audio.dispatchEvent(new Event('loadedmetadata'));
+    expect(audio.currentTime).toBe(17.5);
+    expect(audio.play).not.toHaveBeenCalled();
+  });
+
+  it.each([null, '0'])('defers metadata until window load for saved progress %s', (savedTime) => {
+    if (savedTime !== null) {
+      sessionStorage.setItem(key, savedTime);
+    }
+    initRecordControl();
+    expect(audio.preload).toBe('none');
+    expect(audio.load).not.toHaveBeenCalled();
+    window.dispatchEvent(new Event('load'));
+    expect(audio.preload).toBe('metadata');
+    expect(audio.load).not.toHaveBeenCalled();
+  });
+
+  it('enables metadata preload without reloading when initialization follows window load', () => {
+    vi.spyOn(document, 'readyState', 'get').mockReturnValue('complete');
+    initRecordControl();
+    expect(audio.preload).toBe('metadata');
+    expect(audio.load).not.toHaveBeenCalled();
+  });
+
+  it('plays immediately before window load without later interrupting playback', () => {
+    initRecordControl();
+    button.click();
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.preload).toBe('none');
+    Object.assign(audio, { paused: false });
+    audio.dispatchEvent(new Event('playing'));
+    window.dispatchEvent(new Event('load'));
+    expect(audio.preload).toBe('metadata');
+    initRecordControl();
+    expect(document.querySelector('audio')).toBe(audio);
+    expect(document.querySelectorAll('audio')).toHaveLength(1);
+    expect(audio.load).not.toHaveBeenCalled();
+    expect(audio.pause).not.toHaveBeenCalled();
+    expect(status.textContent).toBe('Music playing');
+    button.click();
+    expect(audio.pause).toHaveBeenCalledOnce();
+  });
+
+  it('retains the same playing audio and progress when only the page outlet changes', () => {
+    document.body.insertAdjacentHTML('beforeend', '<div data-page-outlet>First page</div>');
+    initRecordControl();
+    button.click();
+    Object.assign(audio, { paused: false });
+    audio.currentTime = 23;
+    audio.dispatchEvent(new Event('playing'));
+    const nextOutlet = document.createElement('div');
+    nextOutlet.dataset.pageOutlet = '';
+    nextOutlet.textContent = 'Next page';
+    document.querySelector('[data-page-outlet]')!.replaceWith(nextOutlet);
+    initRecordControl();
+
+    expect(document.querySelectorAll('audio')).toHaveLength(1);
+    expect(document.querySelector('audio')).toBe(audio);
+    expect(audio.currentTime).toBe(23);
+    expect(audio.paused).toBe(false);
+    expect(audio.load).not.toHaveBeenCalled();
+    expect(audio.pause).not.toHaveBeenCalled();
+    expect(button.getAttribute('aria-pressed')).toBe('true');
   });
 
   it('restores progress for the current source without autoplay', () => {
@@ -77,12 +173,14 @@ describe('record progress and native button control', () => {
   });
 
   it('keeps button operation idempotent and reports rejected playback', async () => {
-    vi.mocked(audio.play).mockRejectedValue(new Error('blocked'));
+    const playback = Promise.reject(new Error('blocked'));
+    vi.mocked(audio.play).mockReturnValue(playback);
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     initRecordControl();
     initRecordControl();
     button.click();
-    await vi.waitFor(() => expect(status.textContent).toBe('Music playback blocked. Try again.'));
+    await playback.catch(() => {});
+    expect(status.textContent).toBe('Music playback blocked. Try again.');
     expect(audio.play).toHaveBeenCalledTimes(1);
   });
 

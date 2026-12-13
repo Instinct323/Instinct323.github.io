@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractDateFromSlug, parseBlogPost, sortBlogPosts } from '~/features/blog/posts';
+import { parseBlogPost, sortBlogPosts } from '~/features/blog/posts';
 import { compareByWeightAndDate } from '~/shared/content/normalize';
 
 describe('post records', () => {
@@ -10,47 +10,40 @@ describe('post records', () => {
 
   it('uses slug for equal weights and equal dates, including missing dates', () => {
     for (const date of ['', 'date: 2024-01-01\n']) {
-      const b = parseBlogPost('/content/blog/b/README.md', `---\n${date}weight: 1\n---\nB`);
-      const a = parseBlogPost('/content/blog/a/README.md', `---\n${date}weight: 1\n---\nA`);
+      const b = parseBlogPost('/content/blog/b/README.md', `---\ntitle: B\n${date}weight: 1\n---\nB`);
+      const a = parseBlogPost('/content/blog/a/README.md', `---\ntitle: A\n${date}weight: 1\n---\nA`);
       expect(sortBlogPosts([b, a]).map((post) => post.slug)).toEqual(['a', 'b']);
       expect([b, a].map((post) => post.slug)).toEqual(['b', 'a']);
     }
   });
 });
 
-describe('extractDateFromSlug', () => {
-  it('extracts date from slug with YYYY-MM-DD pattern', () => {
-    const result = extractDateFromSlug('Report-2026-04-06-18-07-08');
-    expect(result).not.toBeNull();
-    expect(result!.getFullYear()).toBe(2026);
-    expect(result!.getMonth()).toBe(3);
-    expect(result!.getDate()).toBe(6);
+describe('blog frontmatter validation', () => {
+  const sourcePath = '/content/blog/2025-12-25-post/README.md';
+
+  it('keeps missing date and weight defaults without inferring a date from the slug', () => {
+    expect(parseBlogPost(sourcePath, '---\ntitle: Post\n---\nBody'))
+      .toMatchObject({ title: 'Post', date: null, weight: 0 });
   });
 
-  it('extracts date from slug with date prefix', () => {
-    const result = extractDateFromSlug('2025-12-25-christmas-special');
-    expect(result).not.toBeNull();
-    expect(result!.getFullYear()).toBe(2025);
-    expect(result!.getMonth()).toBe(11);
-    expect(result!.getDate()).toBe(25);
+  it.each(['', 'title: null', 'title: 42', 'title: false', 'title: "   "'])('rejects missing or invalid title: %s', (field) => {
+    expect(() => parseBlogPost(sourcePath, `---\n${field}\n---\nBody`))
+      .toThrow(`blog title in ${sourcePath}`);
   });
 
-  it('returns null when slug has no date pattern', () => {
-    const result = extractDateFromSlug('opencode-config');
-    expect(result).toBeNull();
+  it.each(['null', '42', 'false', 'not-a-date', '""', '[]'])('rejects invalid date: %s', (value) => {
+    expect(() => parseBlogPost(sourcePath, `---\ntitle: Post\ndate: ${value}\n---\nBody`))
+      .toThrow(`Invalid blog date in ${sourcePath}`);
   });
 
-  it('returns null for empty slug', () => {
-    const result = extractDateFromSlug('');
-    expect(result).toBeNull();
+  it.each(['null', '"2"', 'false', '.nan', '.inf', '[]'])('rejects invalid weight: %s', (value) => {
+    expect(() => parseBlogPost(sourcePath, `---\ntitle: Post\nweight: ${value}\n---\nBody`))
+      .toThrow(`blog weight in ${sourcePath}`);
   });
 
-  it('extracts first date match when multiple patterns exist', () => {
-    const result = extractDateFromSlug('2024-01-01-to-2024-12-31');
-    expect(result).not.toBeNull();
-    expect(result!.getFullYear()).toBe(2024);
-    expect(result!.getMonth()).toBe(0);
-    expect(result!.getDate()).toBe(1);
+  it('accepts explicit date and finite weight', () => {
+    expect(parseBlogPost(sourcePath, '---\ntitle: " Post "\ndate: "2024-01-15"\nweight: -1\n---\nBody'))
+      .toMatchObject({ title: 'Post', date: new Date('2024-01-15'), weight: -1 });
   });
 });
 

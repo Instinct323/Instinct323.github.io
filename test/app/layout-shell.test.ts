@@ -1,24 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { buildShellStyle } from '~/app/shell';
-import type { ShellsConfig } from '~/app/config';
-
-const testShellsConfig: ShellsConfig = {
-  home: {
-    textStrong: 'var(--shell-home-text-strong)',
-    textBody: 'var(--shell-home-text-body)',
-    textMuted: 'var(--shell-home-text-muted)',
-  },
-  about: {
-    textStrong: 'var(--shell-home-text-strong)',
-    textBody: 'var(--shell-home-text-body)',
-    textMuted: 'var(--shell-home-text-muted)',
-  },
-  photography: {
-    textStrong: 'var(--shell-text-strong-photography)',
-    textBody: 'var(--shell-text-body-photography)',
-    textMuted: 'var(--shell-text-muted-photography)',
-  },
-};
 
 const REMOVED_FORWARDERS = [
   '--page-overlay',
@@ -32,7 +13,7 @@ const REMOVED_FORWARDERS = [
 
 describe('buildShellStyle', () => {
   it('home shell emits dynamic content width and per-shell text state', () => {
-    const result = buildShellStyle('home', 'standard', testShellsConfig);
+    const result = buildShellStyle('home', 'standard');
 
     expect(result).toContain('--layout-content-width: var(--page-width-standard)');
     expect(result).toContain('--text-strong: var(--shell-home-text-strong)');
@@ -41,7 +22,7 @@ describe('buildShellStyle', () => {
   });
 
   it('about shell emits wide content width and about text state', () => {
-    const result = buildShellStyle('about', 'wide', testShellsConfig);
+    const result = buildShellStyle('about', 'wide');
 
     expect(result).toContain('--layout-content-width: var(--page-width-wide)');
     expect(result).toContain('--text-strong: var(--shell-home-text-strong)');
@@ -50,7 +31,7 @@ describe('buildShellStyle', () => {
   });
 
   it('photography shell emits compact content width and photography-specific text tokens', () => {
-    const result = buildShellStyle('photography', 'compact', testShellsConfig);
+    const result = buildShellStyle('photography', 'compact');
 
     expect(result).toContain('--layout-content-width: var(--page-width-compact)');
     expect(result).toContain('--text-strong: var(--shell-text-strong-photography)');
@@ -58,8 +39,8 @@ describe('buildShellStyle', () => {
     expect(result).toContain('--text-muted: var(--shell-text-muted-photography)');
   });
 
-  it('unknown shell emits content width only, no shell text tokens', () => {
-    const result = buildShellStyle('unknown', 'standard', testShellsConfig);
+  it('default shell emits content width only, no shell text tokens', () => {
+    const result = buildShellStyle('default', 'standard');
 
     expect(result).toContain('--layout-content-width: var(--page-width-standard)');
     expect(result).not.toContain('--text-strong');
@@ -68,8 +49,8 @@ describe('buildShellStyle', () => {
   });
 
   it('never emits removed static-token forwarders for any shell', () => {
-    for (const shell of ['home', 'about', 'photography', 'unknown']) {
-      const result = buildShellStyle(shell, 'standard', testShellsConfig);
+    for (const shell of ['home', 'about', 'photography', 'default'] as const) {
+      const result = buildShellStyle(shell, 'standard');
       for (const forwarder of REMOVED_FORWARDERS) {
         expect(result, `shell "${shell}" should not emit ${forwarder}`).not.toContain(forwarder);
       }
@@ -77,7 +58,8 @@ describe('buildShellStyle', () => {
   });
 
   it('throws on unknown contentWidth token', () => {
-    expect(() => buildShellStyle('home', 'custom-var-name', testShellsConfig)).toThrow(
+    // @ts-expect-error Verify runtime rejection of an invalid layout prop.
+    expect(() => buildShellStyle('home', 'custom-var-name')).toThrow(
       'Unknown contentWidth token: "custom-var-name". Expected one of: compact, standard, wide.'
     );
   });

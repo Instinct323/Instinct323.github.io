@@ -1,4 +1,5 @@
 import type { Publication } from '~/features/about/publication/types';
+import { getDateTime } from '~/shared/content/normalize';
 import { assertFiniteNumber, assertObject, assertString } from '~/shared/validation';
 
 interface RawPublication {
@@ -12,9 +13,8 @@ interface RawPublication {
   weight?: unknown;
 }
 
-function normalizeOptionalString(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  return value.trim() || undefined;
+function normalizeOptionalString(value: unknown, key: string): string | undefined {
+  return value === undefined ? undefined : assertString(value, key);
 }
 
 function assertAuthors(value: unknown, filePath: string): string[] {
@@ -27,26 +27,13 @@ function assertAuthors(value: unknown, filePath: string): string[] {
   );
 }
 
-function normalizePublicationLinks(raw: RawPublication): Record<string, string> | undefined {
-  if (!raw.links || typeof raw.links !== 'object' || Array.isArray(raw.links)) {
-    return undefined;
-  }
-
-  const links = Object.entries(raw.links)
-    .map(([name, href]) => {
-      if (typeof href !== 'string') {
-        return null;
-      }
-
-      const normalizedName = name.trim();
-      const normalizedHref = href.trim();
-      if (!normalizedName || !normalizedHref) {
-        return null;
-      }
-
-      return [normalizedName, normalizedHref] as const;
-    })
-    .filter((entry): entry is readonly [string, string] => entry !== null);
+function normalizePublicationLinks(raw: RawPublication, filePath: string): Record<string, string> | undefined {
+  if (raw.links === undefined) return undefined;
+  const links = Object.entries(assertObject(raw.links, `publication links in ${filePath}`))
+    .map(([name, href]) => [
+      assertString(name, `publication link name in ${filePath}`),
+      assertString(href, `publication link "${name}" in ${filePath}`),
+    ]);
 
   if (links.length === 0) {
     return undefined;
@@ -58,21 +45,22 @@ function normalizePublicationLinks(raw: RawPublication): Record<string, string> 
 /**
  * Normalizes raw publication data into a validated `Publication` object.
  *
- * @throws {Error} When required fields are missing or invalid.
+ * @throws {Error} When required fields are missing or supplied fields are invalid.
  */
 export function normalizePublication(rawValue: unknown, filePath: string): Publication {
   const raw = assertObject<RawPublication>(rawValue, 'publication content');
   const title = assertString(raw.title, 'title');
   const date = assertString(raw.date, 'date');
+  if (getDateTime(date) === null) throw new Error(`Invalid publication date in ${filePath}`);
 
   const publication: Publication = {
     title,
     date,
     authors: assertAuthors(raw.authors, filePath),
-    abstract: normalizeOptionalString(raw.abstract),
-    source: normalizeOptionalString(raw.source),
-    video: normalizeOptionalString(raw.video),
-    links: normalizePublicationLinks(raw),
+    abstract: normalizeOptionalString(raw.abstract, `publication abstract in ${filePath}`),
+    source: normalizeOptionalString(raw.source, `publication source in ${filePath}`),
+    video: normalizeOptionalString(raw.video, `publication video in ${filePath}`),
+    links: normalizePublicationLinks(raw, filePath),
   };
 
   if (raw.weight !== undefined) {

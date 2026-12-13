@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initStarfieldFromDocument } from '~/app/background/bootstrap';
 import { initStarfieldCore } from '~/app/background/runtime';

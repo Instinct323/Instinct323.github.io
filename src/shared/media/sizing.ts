@@ -1,4 +1,5 @@
 import { assertPositiveInteger, parseNumericMatch, assertPositiveIntegerArray, assertPositiveScale } from '../validation.ts';
+import type { ImagePolicy } from './types';
 
 export const MOBILE_BREAKPOINT = 767;
 export const RESPONSIVE_VIEWPORT_WIDTHS = {
@@ -147,12 +148,8 @@ function normalizeCandidateWidths(
 }
 
 /**
- * Selects the best candidate width for each inferred width using DPR-scaled bucket matching.
- *
- * `inferredWidths` is sourced by the caller: `surface.ts` derives it from
- * avatar sizes (`ABOUT_AVATAR_INFERRED_WIDTHS`) or gallery grid cell widths
- * (`computeGalleryWidthsFromGrid`); `config.ts` derives it from carousel
- * `slideWidth` percentages (`computeCarouselInferredWidths`).
+ * Selects one candidate bucket for the largest inferred width scaled by DPR.
+ * Callers supply inferred display widths for their own media layout.
  */
 export function selectCandidateWidthsByPolicy(input: CandidateWidthPolicyInput): number[] {
   const {
@@ -174,82 +171,23 @@ export function selectCandidateWidthsByPolicy(input: CandidateWidthPolicyInput):
 
 export const RESPONSIVE_WIDTH_STEPS = [320, 480, 640, 768, 960, 1200, 1600, 2000, 2400];
 
-export interface ResponsiveWidthProfile {
-  desktop: number;
-  tablet: number;
-  mobile: number;
-}
-
-interface ResponsiveSlideWidthPercent {
-  desktop: string;
-  tablet: string;
-  mobile: string;
-}
-
-/** Generates responsive width steps for a carousel slide up to its effective max width. */
-export function computeCarouselResponsiveWidths(
-  viewportWidth: number,
-  cssPercentage: number,
-  maxLongEdge: number
-): number[] {
-  if (maxLongEdge <= 0) {
-    return [];
-  }
-
-  const targetWidth = Math.round(viewportWidth * (cssPercentage / 100));
-  const effectiveMaxWidth = Math.min(targetWidth, maxLongEdge);
-
-  const widths = RESPONSIVE_WIDTH_STEPS.filter(width => width < effectiveMaxWidth);
-
-  if (effectiveMaxWidth > 0) {
-    widths.push(effectiveMaxWidth);
-  }
-
-  return Array.from(new Set(widths)).sort((a, b) => a - b);
-}
-
-/** Merges responsive widths across desktop, tablet, and mobile profiles. */
-export function computeLayoutResponsiveWidths(
-  profile: ResponsiveWidthProfile,
-  maxLongEdge: number
-): number[] {
-  const entries: Array<[keyof ResponsiveWidthProfile, number]> = [
-    ['desktop', RESPONSIVE_VIEWPORT_WIDTHS.desktop],
-    ['tablet', RESPONSIVE_VIEWPORT_WIDTHS.tablet],
-    ['mobile', RESPONSIVE_VIEWPORT_WIDTHS.mobile],
-  ];
-  const merged = entries.flatMap(([key, viewport]) => {
-    return computeCarouselResponsiveWidths(viewport, profile[key], maxLongEdge);
-  });
-
-  return Array.from(new Set(merged))
-    .sort((a, b) => a - b);
-}
-
-function parseResponsivePercentage(value: string, key: string): number {
-  const { numeric } = parseNumericMatch(value, /(\d+(?:\.\d+)?)/, `Invalid ${key} value: "${value}".`);
-  if (numeric <= 0) {
-    throw new Error(`Invalid ${key} value: "${value}".`);
-  }
-  return numeric;
-}
-
-/** Parses slide-width percentages and resolves inferred responsive widths. */
-export function computeCarouselInferredWidths(slideWidth: ResponsiveSlideWidthPercent): number[] {
-  const profile: ResponsiveWidthProfile = {
-    desktop: parseResponsivePercentage(slideWidth.desktop, 'carousel.slideWidth.desktop'),
-    tablet: parseResponsivePercentage(slideWidth.tablet, 'carousel.slideWidth.tablet'),
-    mobile: parseResponsivePercentage(slideWidth.mobile, 'carousel.slideWidth.mobile'),
+/** Applies the shared medium image policy to caller-owned display sizing. */
+export function mediumImageOptions(image: ImagePolicy, inferredWidths: number[], sizes: string) {
+  return {
+    format: image.format,
+    quality: image.quality,
+    widths: selectCandidateWidthsByPolicy({
+      candidateWidths: image.widths.medium,
+      inferredWidths,
+      dprScale: image.dprScale.medium,
+      key: IMAGE_MEDIUM_WIDTHS_KEY,
+    }),
+    sizes,
   };
-
-  return computeLayoutResponsiveWidths(profile, Number.POSITIVE_INFINITY);
 }
 
 /**
  * Derives gallery cell widths from the grid definition at standard breakpoints.
- *
- * Used by `surface.ts` to produce the `inferredWidths` consumed by
- * `selectCandidateWidthsByPolicy` for non-homepage surfaces (photography gallery).
  */
 export function computeGalleryWidthsFromGrid(grid: GridDefinition): number[] {
   return computeGridCellWidths(grid, RESPONSIVE_VIEWPORT_WIDTHS);

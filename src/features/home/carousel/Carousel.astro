@@ -6,7 +6,6 @@ import 'swiper/css/effect-coverflow';
 import './styles.css';
 import ImageFrame from '~/shared/media/ImageFrame.astro';
 import { generateImagePreview } from '~/shared/media/image';
-import { clamp } from '~/shared/utils';
 import type { ContentImage } from '~/shared/media/types';
 import Photo from '~/shared/media/Photo.astro';
 import type { HomePageCarouselConfig } from '~/shared/config/home';
@@ -27,13 +26,9 @@ const hasMultiSlides = totalSlides > 1;
 const showArrows = settings.showNavigationArrows && hasMultiSlides;
 const showIndicator = settings.showIndicator && hasMultiSlides;
 const showControls = showArrows || showIndicator;
-const counterPadLength = Math.max(1, settings.counterPadLength);
+const { counterPadLength, visual } = settings;
 const firstProgressWidth = totalSlides > 0 ? (100 / totalSlides) : 100;
-const visual = settings.visual;
-const slideWidthDesktop = visual.slideWidth.desktop;
-const slideWidthTablet = visual.slideWidth.tablet;
-const slideWidthMobile = visual.slideWidth.mobile;
-const inactiveOpacity = clamp(visual.inactiveOpacity, 0, 1);
+const { slideWidth, inactiveOpacity } = visual;
 // Reuse the existing inline placeholders as light sources; no extra image requests.
 const slidePreviews = await Promise.all(slides.map(slide => generateImagePreview(slide.path, 24)));
 
@@ -48,13 +43,13 @@ const nextIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"
     data-testid="home-carousel"
     data-counter-pad-length={counterPadLength}
     data-space-between={visual.spaceBetween}
-    data-slide-width-desktop={slideWidthDesktop}
-    data-slide-width-tablet={slideWidthTablet}
-    data-slide-width-mobile={slideWidthMobile}
+    data-slide-width-desktop={slideWidth.desktop}
+    data-slide-width-tablet={slideWidth.tablet}
+    data-slide-width-mobile={slideWidth.mobile}
     data-inactive-opacity={inactiveOpacity}
     aria-label={settings.ariaLabel}
     aria-roledescription="carousel"
-    style={`--carousel-slide-width-desktop: ${slideWidthDesktop}; --carousel-slide-width-tablet: ${slideWidthTablet}; --carousel-slide-width-mobile: ${slideWidthMobile}; --carousel-inactive-opacity: ${inactiveOpacity};`}
+    style={`--carousel-slide-width-desktop: ${slideWidth.desktop}; --carousel-slide-width-tablet: ${slideWidth.tablet}; --carousel-slide-width-mobile: ${slideWidth.mobile}; --carousel-inactive-opacity: ${inactiveOpacity};`}
   >
     <nav class="carousel-fallback-nav" aria-label="Choose a featured image">
       {slides.map((_slide, index) => (
@@ -78,9 +73,9 @@ const nextIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"
               <Photo
                 image={slide}
                 width={slide.responsive.widths.at(-1)}
-                loading="lazy"
+                loading={index === 0 ? 'eager' : 'lazy'}
                 decoding="async"
-                fetchpriority="auto"
+                fetchpriority={index === 0 ? 'high' : 'auto'}
               />
             </ImageFrame>
           </div>

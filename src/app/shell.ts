@@ -1,68 +1,36 @@
-import type { ShellsConfig } from '~/app/config';
-import { assertString } from '~/shared/validation';
-
-const contentWidthTokens: Record<string, string> = {
+const contentWidthTokens = {
   compact: 'var(--page-width-compact)',
   standard: 'var(--page-width-standard)',
   wide: 'var(--page-width-wide)',
 };
 
-function resolveContentWidth(contentWidth: string): string {
-  const key = assertString(contentWidth, 'contentWidth');
-  const resolved = contentWidthTokens[key];
-  if (!resolved) {
-    throw new Error(`Unknown contentWidth token: "${key}". Expected one of: ${Object.keys(contentWidthTokens).join(', ')}.`);
-  }
-  return resolved;
-}
+const homeText = {
+  '--text-strong': 'var(--shell-home-text-strong)',
+  '--text-body': 'var(--shell-home-text-body)',
+  '--text-muted': 'var(--shell-home-text-muted)',
+};
 
-const SHELLS_CONFIG: ShellsConfig = {
-  home: {
-    textStrong: 'var(--shell-home-text-strong)',
-    textBody: 'var(--shell-home-text-body)',
-    textMuted: 'var(--shell-home-text-muted)',
-  },
-  about: {
-    textStrong: 'var(--shell-home-text-strong)',
-    textBody: 'var(--shell-home-text-body)',
-    textMuted: 'var(--shell-home-text-muted)',
-  },
+const shellText = {
+  default: {},
+  home: homeText,
+  about: homeText,
   photography: {
-    textStrong: 'var(--shell-text-strong-photography)',
-    textBody: 'var(--shell-text-body-photography)',
-    textMuted: 'var(--shell-text-muted-photography)',
+    '--text-strong': 'var(--shell-text-strong-photography)',
+    '--text-body': 'var(--shell-text-body-photography)',
+    '--text-muted': 'var(--shell-text-muted-photography)',
   },
 };
 
-/**
- * Builds the inline style string for a page shell by mapping semantic
- * shell tokens from config to CSS custom properties. Unknown pages fall
- * back to the content-width token only. Static visual tokens (canvas,
- * surface, overlay accents) are consumed directly from source CSS tokens
- * in `shell.css`; only per-shell text state and the dynamic
- * content width are emitted here.
- */
-export function buildShellStyle(
-  shell: string,
-  contentWidth: string,
-  shellsConfig?: ShellsConfig,
-): string {
-  const shellConfig = (shellsConfig ?? SHELLS_CONFIG)[shell as keyof ShellsConfig];
-  const layoutContentWidth = resolveContentWidth(contentWidth);
+export type Shell = keyof typeof shellText;
+export type ContentWidth = keyof typeof contentWidthTokens;
 
-  const shellStyleTokens: Record<string, string> = {
-    '--layout-content-width': layoutContentWidth,
-  };
-
-  if (shellConfig) {
-    Object.assign(shellStyleTokens, {
-      '--text-strong': shellConfig.textStrong,
-      '--text-body': shellConfig.textBody,
-      '--text-muted': shellConfig.textMuted,
-    });
+export function buildShellStyle(shell: Shell, contentWidth: ContentWidth): string {
+  if (!Object.hasOwn(contentWidthTokens, contentWidth)) {
+    throw new Error(`Unknown contentWidth token: "${contentWidth}". Expected one of: ${Object.keys(contentWidthTokens).join(', ')}.`);
   }
 
-  return Object.entries(shellStyleTokens)
-    .map(([name, value]) => `${name}: ${value}`)
-    .join('; ');
+  return Object.entries({
+    '--layout-content-width': contentWidthTokens[contentWidth],
+    ...shellText[shell],
+  }).map(([name, value]) => `${name}: ${value}`).join('; ');
 }

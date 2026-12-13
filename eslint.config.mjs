@@ -1,6 +1,35 @@
 import eslintPluginAstro from 'eslint-plugin-astro';
 import tsParser from '@typescript-eslint/parser';
 import globals from 'globals';
+import path from 'node:path';
+
+// Resolve both relative and ~/ imports before comparing ownership.
+const src = path.resolve('src');
+const boundaries = {
+  create(context) {
+    const file = context.physicalFilename;
+    const [layer, feature] = path.relative(src, file).split(path.sep);
+    function check(node) {
+      const specifier = node.source?.value;
+      if (typeof specifier !== 'string') return;
+      let target;
+      if (specifier.startsWith('~/')) target = path.resolve(src, specifier.slice(2));
+      else if (specifier.startsWith('.')) target = path.resolve(path.dirname(file), specifier);
+      else return;
+
+      const [destination, owner] = path.relative(src, target).split(path.sep);
+      if (destination === '..' || destination === 'shared' || destination === 'types') return;
+      if (destination === layer && (layer !== 'features' || feature === owner)) return;
+      context.report({ node: node.source, message: `Invalid ${layer} dependency: ${specifier}. Compose layers in pages/.` });
+    }
+    return {
+      ImportDeclaration: check,
+      ImportExpression: check,
+      ExportNamedDeclaration: check,
+      ExportAllDeclaration: check,
+    };
+  },
+};
 
 export default [
   // Base configuration for all files
@@ -21,6 +50,12 @@ export default [
   // Astro recommended configurations
   ...eslintPluginAstro.configs.recommended,
   ...eslintPluginAstro.configs['jsx-a11y-recommended'],
+
+  {
+    files: ['src/{app,features,shared}/**/*.{astro,ts,js}'],
+    plugins: { site: { rules: { boundaries } } },
+    rules: { 'site/boundaries': 'error' },
+  },
 
   // TypeScript source files
   {

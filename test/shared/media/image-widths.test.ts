@@ -6,8 +6,10 @@ import {
 
 describe('assertStrictlyIncreasingPositiveWidths', () => {
   it('accepts a valid strictly increasing array of positive numbers', () => {
-    const result = assertStrictlyIncreasingPositiveWidths([100, 200, 400], 'test.key');
+    const widths = [100, 200, 400];
+    const result = assertStrictlyIncreasingPositiveWidths(widths, 'test.key');
     expect(result).toEqual([100, 200, 400]);
+    expect(result).not.toBe(widths);
   });
 
   it('throws for empty array', () => {
@@ -60,6 +62,36 @@ describe('assertStrictlyIncreasingPositiveWidths', () => {
 });
 
 describe('selectCandidateWidthsByPolicy', () => {
+  it('accepts duplicate unsorted inferred widths without mutating the input', () => {
+    const inferredWidths = [600, 400, 600];
+    const result = selectCandidateWidthsByPolicy({
+      candidateWidths: [320, 640, 960],
+      inferredWidths,
+      dprScale: 1,
+      key: 'image.widths.medium',
+    });
+
+    expect(result).toEqual([640]);
+    expect(inferredWidths).toEqual([600, 400, 600]);
+  });
+
+  it.each([
+    { inferredWidths: [] },
+    { inferredWidths: [600, 0, 400] },
+    { inferredWidths: [600, 1.5, 400] },
+    { inferredWidths: [600, Number.NaN, 400] },
+  ])(
+    'rejects invalid inferred widths %j',
+    ({ inferredWidths }) => {
+      expect(() => selectCandidateWidthsByPolicy({
+        candidateWidths: [320, 640, 960],
+        inferredWidths,
+        dprScale: 1,
+        key: 'image.widths.medium',
+      })).toThrow(/image\.widths\.medium\.inferredWidths.*positive integer/);
+    },
+  );
+
   it('selects standard breakpoint width that covers scaled target', () => {
     const result = selectCandidateWidthsByPolicy({
       candidateWidths: [320, 640, 960, 1280],

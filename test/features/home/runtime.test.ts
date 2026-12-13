@@ -1,7 +1,8 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import {
   initFeaturedMediaCarousels,
-  registerFeaturedMediaCarouselReducedMotion,
+  destroyFeaturedMediaCarousel,
   resetCarouselState,
 } from '../../../src/features/home/carousel/runtime';
 
@@ -11,6 +12,7 @@ interface MockSwiperInstance {
   activeIndex: number;
   realIndex: number;
   slides: Element[];
+  destroy: ReturnType<typeof vi.fn>;
 }
 
 const createdInstances: MockSwiperInstance[] = [];
@@ -23,22 +25,24 @@ vi.mock('swiper', () => {
       activeIndex = 0;
       realIndex = 0;
       slides: Element[] = [];
+      destroy = vi.fn(() => {
+        this.el.removeAttribute('style');
+        this.slides.forEach(slide => slide.removeAttribute('style'));
+      });
 
       constructor(el: HTMLElement, params: Record<string, unknown>) {
         this.el = el;
         this.params = params;
         this.slides = Array.from(el.querySelectorAll('.swiper-slide'));
-        const instance: MockSwiperInstance = {
-          el,
-          params,
-          activeIndex: 0,
-          realIndex: 0,
-          slides: this.slides,
-        };
-        createdInstances.push(instance);
+        this.activeIndex = this.realIndex = (params.initialSlide as number | undefined) ?? 0;
+        const pagination = el.querySelector('.swiper-pagination');
+        if (pagination) {
+          pagination.innerHTML = this.slides.map(() => '<button class="swiper-pagination-bullet"></button>').join('');
+        }
+        createdInstances.push(this);
         if (typeof params.on === 'object' && params.on !== null && 'init' in params.on) {
           const on = params.on as Record<string, (_swiper: MockSwiperInstance) => void>;
-          on.init(instance);
+          on.init(this);
         }
       }
     },
@@ -289,31 +293,40 @@ describe('carousel runtime', () => {
     });
   });
 
-  describe('registerFeaturedMediaCarouselReducedMotion', () => {
-    it('adds a change listener to matchMedia', () => {
-      registerFeaturedMediaCarouselReducedMotion();
+  describe('motion listener lifecycle', () => {
+    it('adds a change listener when initializing the first carousel', () => {
+      createCarouselRoot();
+      initFeaturedMediaCarousels();
 
       expect(mockMatchMedia).toHaveBeenCalledWith('(prefers-reduced-motion: reduce)');
       expect(mockMql.addEventListener).toHaveBeenCalledWith('change', expect.any(Function));
     });
 
     it('only binds the listener once', () => {
-      registerFeaturedMediaCarouselReducedMotion();
-      registerFeaturedMediaCarouselReducedMotion();
+      createCarouselRoot();
+      createCarouselRoot();
+      initFeaturedMediaCarousels();
+      initFeaturedMediaCarousels();
 
       expect(mockMql.addEventListener).toHaveBeenCalledTimes(1);
     });
 
-    it('updates existing carousel instances when motion preference changes', () => {
+    it('rebuilds effects without losing the index, pagination focus or interaction state', () => {
       matchMediaMatches = false;
-      createCarouselRoot();
+      const root = createCarouselRoot();
       initFeaturedMediaCarousels();
 
       const instance = createdInstances[0];
       expect(instance.params.speed).toBe(600);
       expect(instance.params.effect).toBe('coverflow');
 
-      registerFeaturedMediaCarouselReducedMotion();
+      instance.realIndex = 2;
+      root.classList.add('swiper--interacted');
+      const focusedBullet = root.querySelectorAll<HTMLElement>('.swiper-pagination-bullet')[2];
+      focusedBullet.focus();
+      const shadow = document.createElement('div');
+      shadow.className = 'swiper-slide-shadow-left';
+      root.querySelector('.swiper-slide')!.append(shadow);
       const changeHandler = mockMql.addEventListener.mock.calls.find(
         (call) => call[0] === 'change'
       )?.[1] as () => void;
@@ -321,8 +334,73 @@ describe('carousel runtime', () => {
       matchMediaMatches = true;
       changeHandler();
 
-      expect(instance.params.speed).toBe(0);
-      expect(instance.params.effect).toBe('slide');
+      expect(instance.destroy).toHaveBeenCalledWith(true, true);
+      expect(shadow.isConnected).toBe(false);
+      expect(createdInstances[1].params.speed).toBe(0);
+      expect(createdInstances[1].params.effect).toBe('slide');
+      expect(createdInstances[1].params.initialSlide).toBe(2);
+      expect(document.activeElement).toBe(root.querySelectorAll('.swiper-pagination-bullet')[2]);
+      expect(document.activeElement).not.toBe(focusedBullet);
+      expect(root.classList.contains('swiper--interacted')).toBe(true);
+
+      matchMediaMatches = false;
+      changeHandler();
+
+      expect(createdInstances[2].params.speed).toBe(600);
+      expect(createdInstances[2].params.effect).toBe('coverflow');
+      expect(createdInstances[2].params.initialSlide).toBe(2);
+      expect(document.activeElement).toBe(root.querySelectorAll('.swiper-pagination-bullet')[2]);
+    });
+
+    it('keeps focus on surviving controls while rebuilding', () => {
+      const root = createCarouselRoot();
+      initFeaturedMediaCarousels();
+      const next = root.querySelector<HTMLElement>('.nav-arrow--next')!;
+      next.focus();
+      matchMediaMatches = true;
+      mockMql.addEventListener.mock.calls[0][1]();
+      expect(document.activeElement).toBe(next);
+    });
+
+    it('preserves author CSS tokens without restoring Swiper transforms during rebuild and teardown', () => {
+      const root = createCarouselRoot();
+      const slide = root.querySelector<HTMLElement>('.swiper-slide')!;
+      root.style.setProperty('--carousel-slide-width-desktop', '80%');
+      slide.style.setProperty('--carousel-preview', 'url("preview.webp")');
+      initFeaturedMediaCarousels();
+      root.style.transform = 'translateX(10px)';
+      slide.style.transform = 'translateZ(-250px)';
+      matchMediaMatches = true;
+      mockMql.addEventListener.mock.calls[0][1]();
+
+      expect(root.style.getPropertyValue('--carousel-slide-width-desktop')).toBe('80%');
+      expect(slide.style.getPropertyValue('--carousel-preview')).toBe('url("preview.webp")');
+      expect(root.style.transform).toBe('');
+      expect(slide.style.transform).toBe('');
+
+      destroyFeaturedMediaCarousel(root);
+      expect(root.style.getPropertyValue('--carousel-slide-width-desktop')).toBe('80%');
+      expect(slide.style.getPropertyValue('--carousel-preview')).toBe('url("preview.webp")');
+    });
+
+    it('unbinds only after the last carousel is destroyed and rebinds on remount', () => {
+      const first = createCarouselRoot();
+      const second = createCarouselRoot();
+      initFeaturedMediaCarousels();
+      const listener = mockMql.addEventListener.mock.calls[0][1];
+
+      destroyFeaturedMediaCarousel(first);
+      expect(mockMql.removeEventListener).not.toHaveBeenCalled();
+      expect(first).not.toHaveProperty('swiperApi');
+      expect(first.dataset.swiperInitialized).toBeUndefined();
+      expect(first.classList.contains('swiper--initialized')).toBe(false);
+
+      destroyFeaturedMediaCarousel(second);
+      expect(mockMql.removeEventListener).toHaveBeenCalledWith('change', listener);
+      expect(createdInstances.every(instance => instance.destroy.mock.calls.length === 1)).toBe(true);
+
+      initFeaturedMediaCarousels([first]);
+      expect(mockMql.addEventListener).toHaveBeenCalledTimes(2);
     });
   });
 

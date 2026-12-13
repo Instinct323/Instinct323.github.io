@@ -1,5 +1,6 @@
 import { parseMarkdownWithFrontmatter } from '~/shared/content/markdown';
-import { compareByWeightAndDate, getDateTime } from '~/shared/content/normalize';
+import { compareByWeightAndDate } from '~/shared/content/normalize';
+import { assertFiniteNumber, assertString } from '~/shared/validation';
 
 export interface BlogPost {
   title: string;
@@ -10,24 +11,22 @@ export interface BlogPost {
   weight: number;
 }
 
-export function extractDateFromSlug(slug: string): Date | null {
-  const match = slug.match(/(\d{4})-(\d{2})-(\d{2})/);
-  const time = match ? getDateTime(`${match[1]}-${match[2]}-${match[3]}`) : null;
-  return time === null ? null : new Date(time);
-}
-
 export function parseBlogPost(sourcePath: string, source: string): BlogPost {
   const match = sourcePath.match(/\/blog\/([^/]+)\/README\.md$/);
   if (!match) throw new Error(`Cannot extract slug from path: ${sourcePath}`);
   const slug = match[1];
   const parsed = parseMarkdownWithFrontmatter(source);
+  if (parsed.data.date !== undefined && (!parsed.date || !Number.isFinite(parsed.date.getTime()))) {
+    throw new Error(`Invalid blog date in ${sourcePath}`);
+  }
+
   return {
-    title: parsed.title ?? slug,
-    date: parsed.date ?? extractDateFromSlug(slug),
+    title: assertString(parsed.data.title, `blog title in ${sourcePath}`),
+    date: parsed.date,
     content: parsed.content,
     slug,
     sourcePath,
-    weight: typeof parsed.data.weight === 'number' ? parsed.data.weight : 0,
+    weight: parsed.data.weight === undefined ? 0 : assertFiniteNumber(parsed.data.weight, `blog weight in ${sourcePath}`),
   };
 }
 

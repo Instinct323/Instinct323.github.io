@@ -1,5 +1,4 @@
 ---
-/* eslint-disable astro/jsx-a11y/media-has-caption -- Music-only audio has no spoken captions; button text exposes playback status. */
 import type { MusicConfig } from './music';
 
 interface Props {
@@ -12,11 +11,10 @@ const { music } = Astro.props;
 <div
   class="record-control"
   data-record-control
+  data-record-src={music.publicPath}
+  data-record-type={music.mimeType}
   data-testid="record-control"
 >
-  <audio data-record-audio data-testid="record-control-audio" preload="metadata" aria-label="Music track">
-    <source src={music.publicPath} type={music.mimeType} />
-  </audio>
   <button
     class="record-button"
     data-record-button

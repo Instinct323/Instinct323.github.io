@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import { loadContentImageResolved } from '~/shared/media/image';
-import { loadFeaturedSlidesForHomepage } from '~/features/home/home';
 
 vi.mock('~/shared/media/sources', () => ({
   CONTENT_IMAGE_MODULES: {
@@ -26,17 +25,8 @@ describe('responsive content image records', () => {
     expect(image.responsive.widths).toEqual([1000]);
   });
 
-  it('resolves only selected featured paths and preserves their order and records', async () => {
-    const image = loadContentImageResolved('about/avatar.jpg', options);
-    const loadImage = vi.fn().mockResolvedValue(image);
-    const selected = ['photography/first.jpg', 'photography/second.jpg'];
-    const slides = await loadFeaturedSlidesForHomepage(selected, options, loadImage);
-    expect(loadImage.mock.calls).toEqual(selected.map((path) => [path, options]));
-    expect(slides).toEqual([image, image]);
-    expect(slides[0]).toBe(image);
-  });
-
-  it('fails when a configured featured image cannot be loaded', async () => {
-    await expect(loadFeaturedSlidesForHomepage(['missing.jpg'], options, () => null)).rejects.toThrow('failed to load validated image "missing.jpg"');
+  it('fails when an image has no matching source metadata', () => {
+    expect(() => loadContentImageResolved('photography/missing.jpg', options))
+      .toThrow('no image metadata matched path: photography/missing.jpg');
   });
 });

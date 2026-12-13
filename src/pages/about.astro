@@ -1,9 +1,9 @@
 ---
 import Layout from '~/app/Layout.astro';
 import AboutPage from '~/features/about/Page.astro';
-import { mediaConfig } from '~/app/site';
+import { siteConfig } from '~/app/site';
 ---
 
 <Layout shell="about" contentWidth="wide">
-  <AboutPage mediaConfig={mediaConfig} />
+  <AboutPage imageConfig={siteConfig.image} />
 </Layout>

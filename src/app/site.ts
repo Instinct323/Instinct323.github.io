@@ -1,4 +1,3 @@
-import { readSiteConfig, resolveMediaConfig } from './config';
+import { readSiteConfig } from './config.ts';
 
 export const siteConfig = readSiteConfig();
-export const mediaConfig = resolveMediaConfig(siteConfig);

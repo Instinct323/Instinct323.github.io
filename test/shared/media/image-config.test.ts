@@ -158,10 +158,10 @@ describe('resolveSiteImageConfig', () => {
     };
 
     expect(() => resolveSiteImageConfig(configWithZeroDpr)).toThrow(
-      'Missing or invalid image.dprScale values (must be > 0)'
+      new Error('Invalid image.dprScale.low: expected a positive number.')
     );
     expect(() => resolveSiteImageConfig(configWithNegativeDpr)).toThrow(
-      'Missing or invalid image.dprScale values (must be > 0)'
+      new Error('Invalid image.dprScale.low: expected a positive number.')
     );
   });
 });

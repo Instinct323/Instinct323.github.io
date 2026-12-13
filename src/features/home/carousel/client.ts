@@ -2,108 +2,80 @@ import { runWhenIdle } from '~/shared/utils';
 
 const CAROUSEL_PREWARM_TIMEOUT = 1200;
 
-/**
- * Initializes the carousel with a four-tier prewarm strategy, ranked by
- * urgency:
- * 1. idle-time prewarm (requestIdleCallback) — starts the module download
- *    when the browser is idle so the bundle is likely cached before interaction.
- * 2. intent-based prewarm (pointermove/touchstart) — warms when the user
- *    shows intent but before they commit to an interaction.
- * 3. eager load (pointerenter/focusin) — initializes immediately when the
- *    user hovers or focuses the carousel, keeping controls responsive.
- * 4. viewport-based lazy init (IntersectionObserver) — the fallback path
- *    when none of the above fire first; starts when the carousel is near
- *    the viewport so off-screen carousels do not consume resources.
- */
+/** Prewarms on idle/intent, then initializes on proximity or interaction. */
 export function initCarouselWithPrewarm(carouselRoot: HTMLElement): () => void {
-  let initPromise: Promise<void> | null = null;
-  let carouselModulePromise: Promise<typeof import('./runtime')> | null = null;
+  let modulePromise: Promise<typeof import('./runtime') | undefined> | undefined;
+  let initializing = false;
   let disposed = false;
-  let runtime: typeof import('./runtime') | null = null;
+  let runtime: typeof import('./runtime') | undefined;
   let observer: IntersectionObserver | null = null;
 
-  const prewarmCarouselModule = () => {
-    if (!carouselModulePromise) {
-      carouselModulePromise = import('./runtime');
-    }
-
-    return carouselModulePromise;
-  };
-
-  const initCarousel = () => {
-    if (!initPromise) {
-      initPromise = prewarmCarouselModule()
-        .then((mod) => {
-          if (disposed || !carouselRoot.isConnected) return;
-          runtime = mod;
-          try {
-            mod.registerFeaturedMediaCarouselReducedMotion();
-            mod.initFeaturedMediaCarousels([carouselRoot]);
-          } catch (error) {
-            console.error('[carousel] Initialization failed:', error);
-          }
-        })
-        .catch((error) => {
-          console.error('[carousel] Module load failed:', error);
-        });
-    }
-
-    return initPromise;
-  };
-
-  runWhenIdle(() => {
-    if (disposed) return;
-    void prewarmCarouselModule().catch((error) => {
-      console.error('[carousel] Idle prewarm failed:', error);
+  const load = () => {
+    modulePromise ??= import('./runtime').catch((error) => {
+      modulePromise = undefined;
+      console.error('[carousel] Module load failed:', error);
+      return undefined;
     });
-  }, {
-    timeout: CAROUSEL_PREWARM_TIMEOUT,
-  });
+    return modulePromise;
+  };
 
-  const prewarmOnIntent = () => {
-    void prewarmCarouselModule().catch((error) => {
-      console.error('[carousel] Intent prewarm failed:', error);
+  const prewarm = () => {
+    if (!disposed) void load();
+  };
+
+  const stopWatching = () => {
+    cancelPrewarm();
+    observer?.disconnect();
+    observer = null;
+    carouselRoot.removeEventListener('pointermove', prewarm);
+    carouselRoot.removeEventListener('touchstart', prewarm);
+  };
+
+  const initialize = () => {
+    if (disposed || initializing) return;
+    initializing = true;
+    stopWatching();
+    void load().then((mod) => {
+      if (!mod) {
+        initializing = false;
+        return;
+      }
+      if (disposed || !carouselRoot.isConnected) return;
+      runtime = mod;
+      carouselRoot.removeEventListener('pointerenter', initialize);
+      carouselRoot.removeEventListener('focusin', initialize);
+      mod.initFeaturedMediaCarousels([carouselRoot]);
+    }).catch((error) => {
+      console.error('[carousel] Initialization failed:', error);
     });
   };
 
-  carouselRoot.addEventListener('pointermove', prewarmOnIntent, { once: true, passive: true });
-  carouselRoot.addEventListener('touchstart', prewarmOnIntent, { once: true, passive: true });
-
-  const eagerLoad = () => {
-    cleanup();
-    void initCarousel();
-  };
-
-  const cleanup = () => {
-    carouselRoot.removeEventListener('pointerenter', eagerLoad);
-    carouselRoot.removeEventListener('focusin', eagerLoad);
-  };
-
-  carouselRoot.addEventListener('pointerenter', eagerLoad, { once: true, passive: true });
-  carouselRoot.addEventListener('focusin', eagerLoad, { once: true });
+  const cancelPrewarm = runWhenIdle(prewarm, { timeout: CAROUSEL_PREWARM_TIMEOUT });
+  carouselRoot.addEventListener('pointermove', prewarm, { once: true, passive: true });
+  carouselRoot.addEventListener('touchstart', prewarm, { once: true, passive: true });
+  carouselRoot.addEventListener('pointerenter', initialize, { passive: true });
+  carouselRoot.addEventListener('focusin', initialize);
 
   if ('IntersectionObserver' in window) {
     observer = new IntersectionObserver((entries) => {
-      if (!entries.some((entry) => entry.isIntersecting)) {
+      if (!observer || !entries.some((entry) => entry.isIntersecting)) {
         return;
       }
 
-      observer?.disconnect();
-
-      void initCarousel();
+      initialize();
     }, { rootMargin: '100px 0px' });
 
     observer.observe(carouselRoot);
   } else {
-    void initCarousel();
+    initialize();
   }
 
   return () => {
     disposed = true;
-    observer?.disconnect();
-    cleanup();
-    carouselRoot.removeEventListener('pointermove', prewarmOnIntent);
-    carouselRoot.removeEventListener('touchstart', prewarmOnIntent);
+    stopWatching();
+    carouselRoot.removeEventListener('pointerenter', initialize);
+    carouselRoot.removeEventListener('focusin', initialize);
     runtime?.destroyFeaturedMediaCarousel(carouselRoot);
+    runtime = undefined;
   };
 }

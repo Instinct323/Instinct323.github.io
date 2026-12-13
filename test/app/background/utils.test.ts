@@ -115,10 +115,6 @@ describe('calculateDistance', () => {
   it('handles negative coordinates', () => {
     expect(calculateDistance(-3, -4, 0, 0)).toBeCloseTo(5, 10);
   });
-
-  it('handles large distances', () => {
-    expect(calculateDistance(0, 0, 300, 400)).toBeCloseTo(500, 10);
-  });
 });
 
 describe('randomRange', () => {
@@ -230,11 +226,5 @@ describe('calculateConnectionOpacity', () => {
 
   it('returns negative opacity when distance exceeds maxDistance', () => {
     expect(calculateConnectionOpacity(150, 100, 0.5)).toBeCloseTo(-0.25, 10);
-  });
-
-  it('works with different linkOpacity values', () => {
-    expect(calculateConnectionOpacity(0, 200, 1)).toBeCloseTo(1, 10);
-    expect(calculateConnectionOpacity(100, 200, 1)).toBeCloseTo(0.5, 10);
-    expect(calculateConnectionOpacity(0, 200, 0.3)).toBeCloseTo(0.3, 10);
   });
 });

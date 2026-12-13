@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { imageViewportBootstrap, initImageLoading } from '~/shared/media/image-loading';
 
@@ -85,7 +86,10 @@ describe('inline image viewport bootstrap', () => {
     });
     const unobserve = vi.fn();
     vi.stubGlobal('IntersectionObserver', class {
-      constructor(callback: Notify) { notify = callback; }
+      constructor(callback: Notify, options: IntersectionObserverInit) {
+        notify = callback;
+        expect(options).toEqual({ rootMargin: '80px 0px' });
+      }
       observe = observe;
       unobserve = unobserve;
     });
@@ -123,6 +127,31 @@ describe('inline image viewport bootstrap', () => {
     vi.stubGlobal('IntersectionObserver', undefined);
     const { decode, expectState } = createImage(true, 480);
     new Function(imageViewportBootstrap)();
+    expect(decode).toHaveBeenCalledOnce();
+    await Promise.resolve();
+    expectState('loaded');
+  });
+
+  it('leaves eager requests native while decoding them without observing their frames', async () => {
+    const observe = vi.fn();
+    vi.stubGlobal('IntersectionObserver', class {
+      observe = observe;
+    });
+    const { frame, image, decode, dispatch, expectState } = createImage(false, 0);
+    image.setAttribute('loading', 'eager');
+    image.setAttribute('fetchpriority', 'high');
+    document.body.insertAdjacentHTML('beforeend', '<div data-image-frame><img src="/next.webp" loading="lazy"></div>');
+    const lazyFrame = document.querySelectorAll('[data-image-frame]')[1];
+
+    new Function(imageViewportBootstrap)();
+    setReadyState('interactive');
+
+    expect(observe).toHaveBeenCalledExactlyOnceWith(lazyFrame);
+    expect(frame.hasAttribute('data-image-visible')).toBe(false);
+    expect(image.getAttribute('loading')).toBe('eager');
+    expect(image.getAttribute('fetchpriority')).toBe('high');
+    expectState('loading');
+    dispatch('load');
     expect(decode).toHaveBeenCalledOnce();
     await Promise.resolve();
     expectState('loaded');
@@ -167,8 +196,6 @@ describe('native image decode enhancement', () => {
     if (!complete) dispatch('error');
     expectState('error');
     expect(decode).not.toHaveBeenCalled();
-    dispatch('load');
-    expectState('error');
   });
 
   it('settles decode rejection without an unhandled promise or stuck SVG', async () => {
@@ -176,6 +203,121 @@ describe('native image decode enhancement', () => {
     initImageLoading(document);
     await Promise.resolve();
     expectState('error');
+  });
+
+  it.each([
+    ['reject', 'before'],
+    ['reject', 'after'],
+    ['resolve', 'before'],
+    ['resolve', 'after'],
+  ] as const)('ignores an old decode %s %s the replacement load', async (outcome, timing) => {
+    const oldDecode = Promise.withResolvers<void>();
+    const newDecode = Promise.withResolvers<void>();
+    const { image, decode, dispatch, expectState } = createImage(false, 0, oldDecode.promise);
+    let currentSrc = '/photo.webp';
+    Object.defineProperty(image, 'currentSrc', { get: () => currentSrc });
+    decode.mockReturnValueOnce(oldDecode.promise).mockReturnValueOnce(newDecode.promise);
+    initImageLoading(document);
+    dispatch('load');
+
+    currentSrc = '/replacement.webp';
+    if (timing === 'after') dispatch('load');
+    if (outcome === 'reject') oldDecode.reject(new Error('Source changed'));
+    else oldDecode.resolve();
+    await Promise.resolve();
+    expectState('loading');
+
+    if (timing === 'before') dispatch('load');
+    expect(decode).toHaveBeenCalledTimes(2);
+    newDecode.resolve();
+    await Promise.resolve();
+    expectState('loaded');
+  });
+
+  it.each(['/replacement.webp', '/photo.webp'])('recovers from rejection before currentSrc updates, including returning to %s', async (source) => {
+    const oldDecode = Promise.withResolvers<void>();
+    const newDecode = Promise.withResolvers<void>();
+    const { image, decode, dispatch, expectState } = createImage(false, 0, oldDecode.promise);
+    let currentSrc = '/photo.webp';
+    Object.defineProperty(image, 'currentSrc', { get: () => currentSrc });
+    decode.mockReturnValueOnce(oldDecode.promise).mockReturnValueOnce(newDecode.promise);
+    initImageLoading(document);
+    dispatch('load');
+    oldDecode.reject(new Error('Responsive request changed'));
+    await Promise.resolve();
+    expectState('error');
+
+    currentSrc = '/replacement.webp';
+    currentSrc = source;
+    dispatch('load');
+    expectState('loading');
+    expect(decode).toHaveBeenCalledTimes(2);
+    newDecode.resolve();
+    await Promise.resolve();
+    expectState('loaded');
+  });
+
+  it.each(['resolve', 'reject'] as const)('ignores an old decode %s after a same-source retry begins', async (outcome) => {
+    const oldDecode = Promise.withResolvers<void>();
+    const newDecode = Promise.withResolvers<void>();
+    const { decode, dispatch, expectState } = createImage(false, 0, oldDecode.promise);
+    decode.mockReturnValueOnce(oldDecode.promise).mockReturnValueOnce(newDecode.promise);
+    initImageLoading(document);
+    dispatch('load');
+    dispatch('error');
+    expectState('error');
+    dispatch('load');
+    expectState('loading');
+    expect(decode).toHaveBeenCalledTimes(2);
+
+    if (outcome === 'reject') oldDecode.reject(new Error('Old request failed'));
+    else oldDecode.resolve();
+    await Promise.resolve();
+    expectState('loading');
+    newDecode.resolve();
+    await Promise.resolve();
+    expectState('loaded');
+  });
+
+  it('removes recovery listeners when an errored image is cleaned up', async () => {
+    const { image, decode, dispatch, expectState } = createImage(true, 480, Promise.reject(new Error('Decode failed')));
+    const remove = vi.spyOn(image, 'removeEventListener');
+    const cleanup = initImageLoading(document);
+    await Promise.resolve();
+    expectState('error');
+    cleanup();
+
+    expect(remove).toHaveBeenCalledWith('load', expect.any(Function));
+    expect(remove).toHaveBeenCalledWith('error', expect.any(Function));
+    dispatch('load');
+    dispatch('error');
+    expect(decode).toHaveBeenCalledOnce();
+    expectState('error');
+  });
+
+  it.each(['resolve', 'reject'] as const)('ignores pending decode %s after cleanup and reinitialization', async (outcome) => {
+    const decoded = Promise.withResolvers<void>();
+    const newDecode = Promise.withResolvers<void>();
+    const { decode, dispatch, frame, placeholder, expectState } = createImage(false, 0, decoded.promise);
+    decode.mockReturnValueOnce(decoded.promise).mockReturnValueOnce(newDecode.promise);
+    const cleanup = initImageLoading(document);
+    dispatch('load');
+    cleanup();
+
+    expect(frame.dataset.imageState).toBeUndefined();
+    expect(placeholder.hidden).toBe(false);
+    dispatch('load');
+    expect(decode).toHaveBeenCalledOnce();
+    initImageLoading(document);
+    dispatch('load');
+    expect(decode).toHaveBeenCalledTimes(2);
+    if (outcome === 'reject') decoded.reject(new Error('Disposed request failed'));
+    else decoded.resolve();
+    await Promise.resolve();
+    expectState('loading');
+    newDecode.resolve();
+    await Promise.resolve();
+    expectState('loaded');
   });
 
   it('ignores duplicate load events and a late decode after a network error', async () => {

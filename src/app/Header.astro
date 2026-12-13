@@ -28,32 +28,24 @@ const primaryNavigation = buildPrimaryNavModel(siteConfig.navigation);
 </header>
 
 <script>
-  import { onPageMount } from '~/shared/lifecycle';
+  // The header stays mounted across outlet swaps.
+  const nav = document.querySelector<HTMLElement>('[data-primary-nav]')!;
+  const fitNavigation = () => {
+    // Measure at the normal size, including the real labels, padding and gaps.
+    nav.style.removeProperty('font-size');
+    const links = Array.from(nav.children);
+    const gap = parseFloat(getComputedStyle(nav).columnGap);
+    const contentWidth = links.reduce((width, link) => width + link.getBoundingClientRect().width, 0)
+      + gap * (links.length - 1);
+    const availableWidth = nav.getBoundingClientRect().width;
+    if (contentWidth > availableWidth) {
+      nav.style.fontSize = `${availableWidth / contentWidth}rem`;
+    }
+  };
 
-  onPageMount('[data-primary-nav]', (nav) => {
-    const fitNavigation = () => {
-      // Measure at the normal size, including the real labels, padding and gaps.
-      nav.style.removeProperty('font-size');
-      const links = Array.from(nav.children);
-      const gap = parseFloat(getComputedStyle(nav).columnGap);
-      const contentWidth = links.reduce((width, link) => width + link.getBoundingClientRect().width, 0)
-        + gap * (links.length - 1);
-      const availableWidth = nav.getBoundingClientRect().width;
-      if (contentWidth > availableWidth) {
-        nav.style.fontSize = `${availableWidth / contentWidth}rem`;
-      }
-    };
-
-    const observer = new ResizeObserver(fitNavigation);
-    observer.observe(nav);
-    document.fonts.addEventListener('loadingdone', fitNavigation);
-    fitNavigation();
-
-    return () => {
-      observer.disconnect();
-      document.fonts.removeEventListener('loadingdone', fitNavigation);
-    };
-  });
+  new ResizeObserver(fitNavigation).observe(nav);
+  document.fonts.addEventListener('loadingdone', fitNavigation);
+  fitNavigation();
 </script>
 
 <style>

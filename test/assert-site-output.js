@@ -89,7 +89,7 @@ function assertPublishedRootAndPrivateSources() {
   }
 }
 
-function assertArticleAttachments(html, source, sourcePath, markdown, about = false) {
+function assertArticleAttachments(html, tokens, sourcePath, about = false) {
   const references = [];
   const visit = (token) => {
     const reference = token.attrGet('src') ?? token.attrGet('href');
@@ -102,7 +102,7 @@ function assertArticleAttachments(html, source, sourcePath, markdown, about = fa
     }
     token.children?.forEach(visit);
   };
-  markdown.parse(source, {}).forEach(visit);
+  tokens.forEach(visit);
   const body = html.match(about
     ? /data-testid="about-markdown"[^>]*>([\s\S]*?)<\/article>/
     : /id="detail-content"[^>]*>([\s\S]*?)<\/article>/)?.[1];
@@ -308,11 +308,12 @@ function assertNativeMediaOutput(html, route, cfg) {
     : listFiles(path.join(SITE_DIR, 'content/photography')).filter((file) => /\.(?:jpg|jpeg|png|webp)$/i.test(file)).length;
   const images = [...html.matchAll(/<img\b([^>]*)>/g)];
   assert.equal(images.length, expectedCount, `${route} must publish each image once as native HTML`);
-  for (const [, attrs] of images) {
+  for (const [index, [, attrs]] of images.entries()) {
+    const featured = route === '/' && index === 0;
     assert.ok(Number(getAttribute(attrs, 'width')) > 0 && Number(getAttribute(attrs, 'height')) > 0, 'Native images need intrinsic dimensions');
-    assert.equal(getAttribute(attrs, 'loading'), 'lazy');
+    assert.equal(getAttribute(attrs, 'loading'), featured ? 'eager' : 'lazy');
     assert.equal(getAttribute(attrs, 'decoding'), 'async');
-    assert.equal(getAttribute(attrs, 'fetchpriority'), 'auto');
+    assert.equal(getAttribute(attrs, 'fetchpriority'), featured ? 'high' : 'auto');
   }
   const placeholders = getStartTagAttrsByClass(html, 'image-lazy-placeholder');
   assert.equal(placeholders.length, expectedCount);
@@ -355,7 +356,8 @@ function assertBlogPageCompleteness(blogHtml) {
     const route = `/blog/${encodeURIComponent(slug)}/`;
     const html = readRouteHtml(path.join(DIST_DIR, 'blog', slug, 'index.html'));
     const source = matter(readFileSync(path.join(sourceDir, slug, 'README.md'), 'utf8'));
-    assertArticleAttachments(html, source.content, path.join(sourceDir, slug, 'README.md'), markdown);
+    const tokens = markdown.parse(source.content, {});
+    assertArticleAttachments(html, tokens, path.join(sourceDir, slug, 'README.md'));
     const title = typeof source.data.title === 'string' && source.data.title.trim() || slug;
     const escapedTitle = title.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
     assert.ok(html.includes(`<title>${escapedTitle}</title>`), `${route} must have its own document title`);
@@ -369,7 +371,7 @@ function assertBlogPageCompleteness(blogHtml) {
       assert.equal(articleBody(blogHtml), body);
     }
     const mathStyles = [...html.matchAll(/<link\b[^>]*href="[^"]*katex[^"]*\.css"[^>]*>/g)];
-    assert.equal(mathStyles.length, markdown.parse(source.content, {}).some(containsMath) ? 1 : 0, `${route} must load KaTeX CSS exactly when needed`);
+    assert.equal(mathStyles.length, tokens.some(containsMath) ? 1 : 0, `${route} must load KaTeX CSS exactly when needed`);
     const canonicals = [...html.matchAll(/<link\b([^>]*\brel="canonical"[^>]*)>/g)];
     assert.equal(canonicals.length, 1, `${route} needs one canonical`);
     const canonical = getAttribute(canonicals[0][1], 'href');
@@ -385,23 +387,15 @@ function assertBlogPageCompleteness(blogHtml) {
 }
 
 function assertRecordControlOutput(routeHtml, route, music) {
-  assertHasTestId(routeHtml, 'record-control');
+  const control = getStartTagAttrsByTestId(routeHtml, 'record-control');
+  assert.equal(getAttribute(control, 'data-record-src'), music.publicPath);
+  assert.equal(getAttribute(control, 'data-record-type'), RECORD_VORBIS_MIME_TYPE);
+  assert.doesNotMatch(routeHtml, /<audio\b[^>]*\bdata-record-audio\b/i, `Route ${route} must not instantiate the player when parsed for navigation`);
 
   const buttonAttrs = getStartTagAttrsByTestId(routeHtml, 'record-control-button');
   assert.equal(getAttribute(buttonAttrs, 'type'), 'button', `Route ${route} record control should use a native button`);
   assert.equal(getAttribute(buttonAttrs, 'aria-pressed'), 'false', `Route ${route} record control should render unpressed`);
   assert.equal(getAttribute(buttonAttrs, 'aria-label'), 'Play music', `Route ${route} record control should expose a generic play label`);
-
-  const audioAttrs = getStartTagAttrsByTestId(routeHtml, 'record-control-audio');
-  assert.equal(getAttribute(audioAttrs, 'preload'), 'metadata', `Route ${route} record audio should progressively load metadata`);
-  assert.match(
-    routeHtml,
-    new RegExp(
-      `<source\\b[^>]*\\bsrc=(['"])${escapeRegExp(music.publicPath)}\\1[^>]*\\btype=(['"])${escapeRegExp(RECORD_VORBIS_MIME_TYPE)}\\2`,
-      'i',
-    ),
-    `Route ${route} record audio should point at the configured OGG track`,
-  );
 }
 
 function assertPublishedRecordTrack(music) {
@@ -455,9 +449,8 @@ function main() {
   assertBlogPageCompleteness(blogHtml);
   assertArticleAttachments(
     aboutHtml,
-    readFileSync(path.join(SITE_DIR, 'content/about/introduction.md'), 'utf8'),
+    new MarkdownIt({ html: false }).parse(readFileSync(path.join(SITE_DIR, 'content/about/introduction.md'), 'utf8'), {}),
     path.join(SITE_DIR, 'content/about/introduction.md'),
-    new MarkdownIt({ html: false }),
     true,
   );
   assert.doesNotMatch(aboutHtml, /<link\b[^>]*href="[^"]*katex[^"]*\.css"/, 'About must not load math styles');

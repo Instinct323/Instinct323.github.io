@@ -1,5 +1,5 @@
 ---
-import { siteConfig, mediaConfig } from '~/app/site';
+import { siteConfig } from '~/app/site';
 import { loadLayoutBackgrounds } from './images';
 
 const {
@@ -7,7 +7,7 @@ const {
   backgroundDesktop,
   backgroundMobilePreview,
   backgroundDesktopPreview,
-} = await loadLayoutBackgrounds(mediaConfig.image);
+} = await loadLayoutBackgrounds(siteConfig.image);
 const starfieldConfig = siteConfig.effects.starfield;
 ---
 

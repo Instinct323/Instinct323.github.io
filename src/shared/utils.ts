@@ -19,18 +19,19 @@ export interface IdleScheduleOptions {
   timeout: number;
 }
 
-/** Schedules a callback during browser idle time, falling back to setTimeout. */
+/** Schedules idle work and returns its cancellation function. */
 export function runWhenIdle(
   callback: () => void,
   options: Partial<IdleScheduleOptions> = {},
-): void {
+): () => void {
   const timeout = options.timeout ?? 1000;
   const scheduleTimeout = window.setTimeout.bind(window);
 
   if ('requestIdleCallback' in window) {
-    window.requestIdleCallback(callback, { timeout });
-    return;
+    const id = window.requestIdleCallback(callback, { timeout });
+    return () => window.cancelIdleCallback(id);
   }
 
-  scheduleTimeout(callback, timeout);
+  const id = scheduleTimeout(callback, timeout);
+  return () => window.clearTimeout(id);
 }

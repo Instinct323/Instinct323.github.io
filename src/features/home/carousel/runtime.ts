@@ -15,19 +15,14 @@ const CAROUSEL_COVERFLOW_DEPTH = 100;
 // Coverflow `modifier`: multiplier scaling the rotate/stretch/depth values for the effect intensity.
 const CAROUSEL_COVERFLOW_MODIFIER = 2.5;
 
-// Module-level state shared across every init call. The reduced-motion MediaQueryList
-// and the listener-binding flag are both intentionally cached here so multiple carousels
-// on the same page share one matchMedia instance and one global listener (avoiding
-// O(n) listeners). Tests reset this state via resetCarouselState() to start clean.
-const state = {
-  reducedMotionQuery: null as MediaQueryList | null,
-  reducedMotionListenerBound: false,
-};
+let reducedMotionQuery: MediaQueryList | null = null;
+const activeRoots = new Set<SwiperRoot>();
 
 /** @internal */
 export function resetCarouselState(): void {
-  state.reducedMotionQuery = null;
-  state.reducedMotionListenerBound = false;
+  reducedMotionQuery?.removeEventListener('change', updateMotionSettings);
+  reducedMotionQuery = null;
+  activeRoots.clear();
 }
 
 interface SwiperRoot extends HTMLElement {
@@ -36,11 +31,11 @@ interface SwiperRoot extends HTMLElement {
 
 /** Lazily creates and caches the reduced-motion media query so every carousel shares one instance. */
 function getReducedMotionQuery(): MediaQueryList {
-  if (!state.reducedMotionQuery) {
-    state.reducedMotionQuery = window.matchMedia(REDUCED_MOTION_QUERY);
+  if (!reducedMotionQuery) {
+    reducedMotionQuery = window.matchMedia(REDUCED_MOTION_QUERY);
   }
 
-  return state.reducedMotionQuery;
+  return reducedMotionQuery;
 }
 
 /** Checks whether the user has requested reduced motion via OS accessibility settings. */
@@ -99,11 +94,40 @@ function getSpaceBetween(root: HTMLElement): number {
   return parsed >= 0 ? parsed : 0;
 }
 
-/** Updates an existing Swiper instance when the user's motion preference changes at runtime. */
-function applyMotionSettings(swiper: SwiperInstance): void {
-  const useReducedMotion = prefersReducedMotion();
-  swiper.params.speed = useReducedMotion ? 0 : CAROUSEL_ANIMATION_SPEED_MS;
-  swiper.params.effect = useReducedMotion ? 'slide' : 'coverflow';
+/** Effects install DOM state during init; rebuild rather than mutating params alone. */
+function updateMotionSettings(): void {
+  activeRoots.forEach((root) => {
+    const swiper = root.swiperApi!;
+    const initialSlide = swiper.realIndex;
+    const focused = document.activeElement;
+    const focusedBullet = Array.from(root.querySelectorAll('.swiper-pagination-bullet')).indexOf(focused as Element);
+    const interacted = root.classList.contains('swiper--interacted');
+    destroySwiper(root);
+    root.swiperApi = new Swiper(root, { ...createSwiperConfig(root), initialSlide });
+    root.classList.toggle('swiper--interacted', interacted);
+
+    if (focused instanceof HTMLElement && root.contains(focused)) {
+      focused.focus({ preventScroll: true });
+    } else if (focusedBullet >= 0) {
+      root.querySelectorAll<HTMLElement>('.swiper-pagination-bullet')[focusedBullet]?.focus({ preventScroll: true });
+    }
+  });
+}
+
+function destroySwiper(root: SwiperRoot): void {
+  // Swiper clears inline styles, including author-owned sizing and preview tokens.
+  const customProperties = [root, ...root.querySelectorAll<HTMLElement>('.swiper-slide')].map((element) => ({
+    element,
+    properties: Array.from(element.style).filter((name) => name.startsWith('--')).map((name) => ({
+      name, value: element.style.getPropertyValue(name), priority: element.style.getPropertyPriority(name),
+    })),
+  }));
+  root.swiperApi?.destroy(true, true);
+  customProperties.forEach(({ element, properties }) => {
+    properties.forEach(({ name, value, priority }) => element.style.setProperty(name, value, priority));
+  });
+  root.querySelectorAll('.swiper-slide-shadow-left, .swiper-slide-shadow-right').forEach((shadow) => shadow.remove());
+  delete root.swiperApi;
 }
 
 function createSwiperConfig(root: SwiperRoot): SwiperOptions {
@@ -181,33 +205,21 @@ export function initFeaturedMediaCarousels(roots: SwiperRoot[] = getCarouselRoot
     if (slides.length === 0) return;
 
     root.swiperApi = new Swiper(root, createSwiperConfig(root));
+    if (activeRoots.size === 0) {
+      getReducedMotionQuery().addEventListener('change', updateMotionSettings);
+    }
+    activeRoots.add(root);
   });
 }
 
 /** Releases Swiper's document listeners and observers before a page swap. */
 export function destroyFeaturedMediaCarousel(root: SwiperRoot): void {
-  root.swiperApi?.destroy(true, true);
-  delete root.swiperApi;
+  destroySwiper(root);
   delete root.dataset[SWIPER_INIT_FLAG];
   root.classList.remove('swiper--initialized', 'swiper--interacted');
-}
-
-/**
- * Registers a single global media-query listener that updates all existing carousel
- * instances when the user's motion preference changes. One listener avoids O(n)
- * listeners and ensures every carousel reacts consistently to accessibility settings.
- */
-export function registerFeaturedMediaCarouselReducedMotion(): void {
-  if (state.reducedMotionListenerBound) {
-    return;
+  activeRoots.delete(root);
+  if (activeRoots.size === 0) {
+    reducedMotionQuery?.removeEventListener('change', updateMotionSettings);
+    reducedMotionQuery = null;
   }
-
-  state.reducedMotionListenerBound = true;
-  getReducedMotionQuery().addEventListener('change', () => {
-    getCarouselRoots().forEach((root) => {
-      if (root.swiperApi) {
-        applyMotionSettings(root.swiperApi);
-      }
-    });
-  });
 }

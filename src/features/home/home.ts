@@ -1,105 +1,88 @@
-import { assertPositiveScale, assertPositiveInteger, assertString } from '~/shared/validation';
-import type { MediaConfig } from '~/shared/media/config';
-import { loadContentImageResolved, normalizeContentImagePath } from '~/shared/media/image';
-import type { ContentImage, ContentImageOptions } from '~/shared/media/types';
-import { computeContentImageOptionsFromConfig } from '~/shared/media/surface';
-import {
-  IMAGE_MEDIUM_WIDTHS_KEY,
-  computeCarouselInferredWidths,
-  selectCandidateWidthsByPolicy,
-} from '~/shared/media/sizing';
+import type { HomePageConfig, HomePageCarouselSlideWidth, HomePageFeaturedMediaConfig } from '~/shared/config/home';
+import { loadContentImageResolved } from '~/shared/media/image';
+import type { ContentImage, ContentImageOptions, ImagePolicy } from '~/shared/media/types';
+import { mediumImageOptions, MOBILE_BREAKPOINT } from '~/shared/media/sizing';
 
-export interface ValidatedHomepageGalleryConfig {
-  featured: string[];
-  widths: number[];
+export type HomeContentWidth = HomePageConfig['layout']['contentWidth'];
+
+// Match shell width tokens and the home editorial layout's border-box padding.
+const HOME_CONTAINER_WIDTHS: Record<HomeContentWidth, number> = {
+  compact: 768,
+  standard: 1152,
+  wide: 1280,
+};
+const CAROUSEL_TABLET_BREAKPOINT = 1024;
+
+function computeHomeContainerWidth(viewport: number, contentWidth: HomeContentWidth): number {
+  const padding = Math.min(64, Math.max(32, viewport * 0.06));
+  return Math.min(viewport, HOME_CONTAINER_WIDTHS[contentWidth]) - padding;
 }
 
-/**
- * Retrieves the homepage gallery configuration with fail-fast validation.
- * Misconfiguration causes an immediate build failure rather than silent runtime breakage.
- */
-export function getValidatedHomepageGalleryConfig(
-  mediaConfig: MediaConfig,
-): ValidatedHomepageGalleryConfig {
-  const homepageConfig = mediaConfig.homepage;
-  const featured = homepageConfig?.featured;
-  const carousel = homepageConfig?.carousel;
-  const globalImage = mediaConfig.image;
+/** Uses normalized percentages and the largest container in each CSS breakpoint. */
+export function computeCarouselInferredWidths(
+  slideWidth: HomePageCarouselSlideWidth,
+  contentWidth: HomeContentWidth,
+): number[] {
+  const containers = {
+    mobile: computeHomeContainerWidth(MOBILE_BREAKPOINT, contentWidth),
+    tablet: computeHomeContainerWidth(
+      Math.min(CAROUSEL_TABLET_BREAKPOINT, HOME_CONTAINER_WIDTHS[contentWidth]),
+      contentWidth,
+    ),
+    desktop: computeHomeContainerWidth(
+      Math.max(CAROUSEL_TABLET_BREAKPOINT + 1, HOME_CONTAINER_WIDTHS[contentWidth]),
+      contentWidth,
+    ),
+  };
+  return (Object.keys(containers) as Array<keyof HomePageCarouselSlideWidth>)
+    .map(key => Math.ceil(containers[key] * Number.parseFloat(slideWidth[key]) / 100));
+}
 
-  if (!Array.isArray(featured)) {
-    throw new Error('Invalid homepage.featured: expected an array of image paths relative to content/photography/.');
-  }
+/** Mirrors the home container cap, horizontal padding, and slide-width breakpoints. */
+export function createCarouselSizesString(
+  slideWidth: HomePageCarouselSlideWidth,
+  contentWidth: HomeContentWidth,
+): string {
+  const size = (percentage: string): string => {
+    const fraction = Number.parseFloat(percentage) / 100;
+    const scaled = (value: number): number => Number((value * fraction).toFixed(6));
 
-  assertString(globalImage?.format, 'image.format');
-  assertPositiveInteger(globalImage?.quality, 'image.quality');
+    return `calc(min(${scaled(100)}vw, ${scaled(HOME_CONTAINER_WIDTHS[contentWidth])}px) - clamp(${scaled(32)}px, ${scaled(6)}vw, ${scaled(64)}px))`;
+  };
 
-  if (!carousel || typeof carousel !== 'object') {
-    throw new Error('Invalid homepage.carousel: expected carousel settings.');
-  }
+  return [
+    `(max-width: ${MOBILE_BREAKPOINT}px) ${size(slideWidth.mobile)}`,
+    `(max-width: ${CAROUSEL_TABLET_BREAKPOINT}px) ${size(slideWidth.tablet)}`,
+    size(slideWidth.desktop),
+  ].join(', ');
+}
 
-  const homepageDprScale = assertPositiveScale(
-    globalImage.dprScale.medium,
-    'image.dprScale.medium',
+/** Keeps all configured candidates up to the largest slide's medium-DPR bucket. */
+export function computeHomeImageOptions(
+  image: ImagePolicy,
+  slideWidth: HomePageCarouselSlideWidth,
+  contentWidth: HomeContentWidth,
+): ContentImageOptions {
+  const options = mediumImageOptions(
+    image,
+    computeCarouselInferredWidths(slideWidth, contentWidth),
+    createCarouselSizesString(slideWidth, contentWidth),
   );
-
-  const inferredWidths = computeCarouselInferredWidths(carousel.visual.slideWidth);
-  const widths = selectCandidateWidthsByPolicy({
-    candidateWidths: globalImage.widths.medium,
-    inferredWidths,
-    dprScale: homepageDprScale,
-    key: IMAGE_MEDIUM_WIDTHS_KEY,
-  });
-
-  const resolvedFeatured = featured.map((entry, index) => {
-    const rawPath = typeof entry === 'string' ? entry.trim() : '';
-    if (!rawPath) {
-      throw new Error(`Invalid homepage.featured[${index}]: expected a non-empty string path relative to content/photography/.`);
-    }
-    const normalizedPath = normalizeContentImagePath(`photography/${rawPath}`);
-
-    if (!normalizedPath || !normalizedPath.startsWith('photography/')) {
-      throw new Error(`Invalid homepage.featured[${index}]: "${rawPath}" is not a valid content/photography image path.`);
-    }
-
-    return normalizedPath;
-  });
+  const [maxWidth] = options.widths;
 
   return {
-    featured: resolvedFeatured,
-    widths,
+    ...options,
+    widths: image.widths.medium.filter(width => width <= maxWidth),
   };
 }
 
-/** Resolves configured featured images in configuration order, without building the full gallery. */
-export async function loadFeaturedSlidesForHomepage(
-  featuredPaths: string[],
-  homeImageOptions: ContentImageOptions,
-  loadContentImage: (_path: string, _options: ContentImageOptions) => ContentImage | null | Promise<ContentImage | null>,
-): Promise<ContentImage[]> {
-  return Promise.all(featuredPaths.map(async (path) => {
-    const image = await loadContentImage(path, homeImageOptions);
+/** Consumes normalized configuration and loads only images used by the homepage. */
+export function loadFeaturedSlides(
+  image: ImagePolicy,
+  featuredMedia: HomePageFeaturedMediaConfig,
+  contentWidth: HomeContentWidth,
+): ContentImage[] {
+  const homeImageOptions = computeHomeImageOptions(image, featuredMedia.carousel.visual.slideWidth, contentWidth);
 
-    if (!image) {
-      throw new Error(`Invalid homepage.featured: failed to load validated image "${path}".`);
-    }
-
-    return image;
-  }));
-}
-
-/** Validates home configuration and loads only images consumed by the homepage. */
-export async function loadFeaturedSlides(mediaConfig: MediaConfig): Promise<ContentImage[]> {
-  const homepageGalleryConfig = getValidatedHomepageGalleryConfig(mediaConfig);
-  const homeImageOptions = computeContentImageOptionsFromConfig(
-    mediaConfig,
-    'home',
-    {},
-    homepageGalleryConfig.widths,
-  );
-
-  return loadFeaturedSlidesForHomepage(
-    homepageGalleryConfig.featured,
-    homeImageOptions,
-    loadContentImageResolved,
-  );
+  return featuredMedia.items.map(path => loadContentImageResolved(`photography/${path}`, homeImageOptions));
 }

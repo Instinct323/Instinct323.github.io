@@ -1,9 +1,9 @@
 ---
 import Layout from '~/app/Layout.astro';
 import PhotographyPage from '~/features/photography/Page.astro';
-import { mediaConfig } from '~/app/site';
+import { siteConfig } from '~/app/site';
 ---
 
 <Layout shell="photography" contentWidth="wide">
-  <PhotographyPage mediaConfig={mediaConfig} />
+  <PhotographyPage imageConfig={siteConfig.image} grid={siteConfig.photography.grid} />
 </Layout>

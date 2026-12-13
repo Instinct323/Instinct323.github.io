@@ -68,6 +68,12 @@ export function resolveFeaturedCarouselVisual(visual: unknown): HomePageCarousel
     tablet: assertString(swRaw.tablet, 'carousel visual.slideWidth.tablet'),
     mobile: assertString(swRaw.mobile, 'carousel visual.slideWidth.mobile'),
   };
+  for (const [key, value] of Object.entries(sw)) {
+    const percentage = Number(value.slice(0, -1));
+    if (!/^\d+(?:\.\d+)?%$/.test(value) || !Number.isFinite(percentage) || percentage <= 0 || percentage > 100) {
+      throw new Error(`Invalid carousel visual.slideWidth.${key}: expected a percentage in (0, 100]`);
+    }
+  }
 
   const spaceBetween = assertFiniteNumber(source.spaceBetween, 'carousel visual.spaceBetween');
   if (spaceBetween < 0) {

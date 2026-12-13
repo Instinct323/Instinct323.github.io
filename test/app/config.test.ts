@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseSiteConfig, readSiteConfig, resolveMediaConfig, siteConfigPath } from '~/app/config';
+import { parseSiteConfig, readSiteConfig, siteConfigPath } from '~/app/config';
 import { resolveHomePageConfig } from '~/shared/config/home';
 import { resolveMusicConfig } from '~/app/music/music';
 
@@ -18,6 +18,7 @@ describe('site configuration parsing', () => {
   });
 
   it.each([
+    'photography.grid', 'photography.grid.columns', 'image', 'home.featuredMedia.carousel',
     'image.format', 'image.quality', 'image.widths.medium', 'image.widths.high',
     'image.dprScale.low', 'image.dprScale.medium', 'image.dprScale.high', 'image.placeholderEffect',
     'home.hero.eyebrow', 'home.layout.contentWidth', 'home.layout.sectionOrder', 'home.layout.editorialGapVariant',
@@ -48,6 +49,12 @@ describe('site configuration parsing', () => {
 
   it.each([
     ['image.widths.high', [960, 480], 'image.widths.high'],
+    ['image.widths.medium', [], 'image.widths.medium'],
+    ['image.widths.medium', [640, 320], 'image.widths.medium'],
+    ['image.widths.high', [320, 320], 'image.widths.high'],
+    ['image.dprScale.medium', -1, 'image.dprScale.medium'],
+    ['image.dprScale.low', 0, 'image.dprScale.low'],
+    ['image.dprScale.high', '2', 'image.dprScale.high'],
     ['image.placeholderEffect', 'unknown', 'image.placeholderEffect'],
     ['home.layout.sectionOrder', ['unknown'], 'home.layout.sectionOrder'],
     ['home.layout.sectionOrder', [], 'home.layout.sectionOrder'],
@@ -85,6 +92,66 @@ describe('site configuration parsing', () => {
     expect(parsed.home.editorialHero.deckFields).toEqual([]);
   });
 
+  it.each(['/', '/photography', '/blog/entry-1'])('accepts canonical navigation href %s', (href) => {
+    const config = structuredClone(siteConfig);
+    config.navigation.routes.example = { key: 'example', href };
+    config.navigation.order = ['example'];
+
+    expect(parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc').navigation.routes.example.href)
+      .toBe(href);
+  });
+
+  it.each([
+    '/photography/', '//external.test/path', 'https://external.test', 'photography',
+    '/blog//entry', '/blog/../about', '/blog/./entry', '/blog?draft=1',
+    '/blog#entry', '/blog\\entry', '/%2e%2e/about', ' /about',
+  ])('rejects noncanonical navigation href %s even on unordered routes', (href) => {
+    const config = structuredClone(siteConfig);
+    config.navigation.order = [];
+    config.navigation.routes.example = { key: 'example', href };
+
+    expect(() => parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc'))
+      .toThrow('navigation.routes.example.href');
+  });
+
+  it.each(['../about/avatar.jpg', 'album/../../about/avatar.jpg', '/about/avatar.jpg', 'album\\image.jpg'])(
+    'rejects featured path outside photography: %s',
+    (item) => {
+      const config = structuredClone(siteConfig);
+      config.home.featuredMedia.items = [item];
+
+      expect(() => parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc'))
+        .toThrow('/fixture/config.jsonc: Invalid home.featuredMedia.items[0]');
+    },
+  );
+
+  it('normalizes relative featured items once at the configuration entry', () => {
+    const config = structuredClone(siteConfig);
+    config.home.featuredMedia.items = ['album/image.jpg', 'album/other.jpg', './album/../image.jpg'];
+    const parsed = parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc');
+
+    expect(parsed.home.featuredMedia.items).toEqual(['album/image.jpg', 'album/other.jpg', 'image.jpg']);
+  });
+
+  it.each(['0%', '-10%', '101%', '50px', '50', 'calc(50%)', '50%extra'])(
+    'rejects invalid slide percentage %s at the entry',
+    (value) => {
+      const config = structuredClone(siteConfig);
+      config.home.featuredMedia.carousel.visual.slideWidth.tablet = value;
+
+      expect(() => parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc'))
+        .toThrow('home.featuredMedia.carousel.visual.slideWidth.tablet');
+    },
+  );
+
+  it.each(['0.5%', '50%', '100%'])('accepts slide percentage %s at the entry', (value) => {
+    const config = structuredClone(siteConfig);
+    config.home.featuredMedia.carousel.visual.slideWidth.mobile = value;
+
+    expect(parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc').home.featuredMedia.carousel.visual.slideWidth.mobile)
+      .toBe(value);
+  });
+
   it.each([
     { sectionOrder: ['hero'] },
     { sectionOrder: ['carousel'] },
@@ -104,15 +171,12 @@ describe('site configuration parsing', () => {
     },
   );
 
-  it('ignores obsolete lazy-loading config and shares resolved media objects', () => {
+  it('ignores obsolete lazy-loading config', () => {
     for (const lazyLoad of [undefined, {}, { rootMargin: null }]) {
       const config = { ...siteConfig, image: { ...siteConfig.image, lazyLoad } };
       const parsed = parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc');
       expect(parsed.image).not.toHaveProperty('lazyLoad');
     }
-    const mediaConfig = resolveMediaConfig(siteConfig);
-    expect(mediaConfig.image).toBe(siteConfig.image);
-    expect(mediaConfig.homepage.carousel).toBe(siteConfig.home.featuredMedia.carousel);
   });
 
   it('reports the source filename and required field for invalid configuration', () => {
@@ -152,7 +216,6 @@ describe('site configuration parsing', () => {
     const nav = siteConfig.navigation;
     expect(nav).toBeDefined();
     expect(Array.isArray(nav.order)).toBe(true);
-    expect(nav.order.length).toBeGreaterThan(0);
   });
 
   it('resolves the homepage configuration with expected structure', () => {
@@ -183,33 +246,6 @@ describe('site configuration parsing', () => {
     expect(typeof home.featuredMedia.carousel.visual.slideWidth.tablet).toBe('string');
     expect(typeof home.featuredMedia.carousel.visual.slideWidth.mobile).toBe('string');
     expect(typeof home.featuredMedia.carousel.visual.inactiveOpacity).toBe('number');
-  });
-
-  it('resolves media configuration with expected structure', () => {
-    const media = resolveMediaConfig(siteConfig);
-    expect(media).toBeDefined();
-    expect(media.grid).toBeDefined();
-    expect(typeof media.grid.columns.desktop).toBe('number');
-    expect(typeof media.grid.columns.mobile).toBe('number');
-    expect(typeof media.grid.gap).toBe('string');
-    expect(media.image).toBeDefined();
-    expect(typeof media.image.format).toBe('string');
-    expect(typeof media.image.quality).toBe('number');
-    expect(media.image.widths).toBeDefined();
-    expect(Array.isArray(media.image.widths.medium)).toBe(true);
-    expect(Array.isArray(media.image.widths.high)).toBe(true);
-    expect(media.homepage).toBeDefined();
-    expect(Array.isArray(media.homepage.featured)).toBe(true);
-    expect(media.homepage.carousel).toBeDefined();
-    expect(typeof media.homepage.carousel.ariaLabel).toBe('string');
-  });
-
-  it('resolves one featured-media contract for homepage and media consumers', () => {
-    const home = resolveHomePageConfig(siteConfig.home);
-    const media = resolveMediaConfig(siteConfig);
-
-    expect(media.homepage.featured).toEqual(home.featuredMedia.items);
-    expect(media.homepage.carousel).toEqual(home.featuredMedia.carousel);
   });
 
   it('provides explicit photography grid configuration', () => {
@@ -272,11 +308,9 @@ describe('site configuration file loading', () => {
     }
   });
 
-  it('provides shared media objects from the page data instance', async () => {
-    const { siteConfig: instance, mediaConfig } = await import('~/app/site');
+  it('provides the validated site configuration from the page data instance', async () => {
+    const { siteConfig: instance } = await import('~/app/site');
 
     expect(instance).toEqual(readSiteConfig());
-    expect(mediaConfig.image).toBe(instance.image);
-    expect(mediaConfig.homepage.carousel).toBe(instance.home.featuredMedia.carousel);
   });
 });

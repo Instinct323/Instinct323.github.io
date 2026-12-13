@@ -132,19 +132,27 @@ describe('normalizePublication', () => {
     expect(result.source).toBe('Journal Name');
   });
 
-  it('returns undefined abstract and source for empty strings', () => {
-    const raw = {
-      title: 'Test Title',
-      authors: ['John Doe'],
-      date: '2024-01-15',
-      abstract: '   ',
-      source: '   ',
-    };
+  it.each(['abstract', 'source', 'video'])('rejects invalid supplied optional %s', (field) => {
+    for (const value of [null, 42, false, {}, [], '', '   ']) {
+      expect(() => normalizePublication({
+        title: 'Test Title', authors: ['John Doe'], date: '2024-01-15', [field]: value,
+      }, filePath)).toThrow(`publication ${field} in ${filePath}`);
+    }
+  });
 
-    const result = normalizePublication(raw, filePath);
+  it('rejects invalid dates and preserves year-month publication dates', () => {
+    const raw = { title: 'Test Title', authors: ['John Doe'], date: 'not-a-date' };
+    expect(() => normalizePublication(raw, filePath)).toThrow(`Invalid publication date in ${filePath}`);
+    expect(normalizePublication({ ...raw, date: '2026-09' }, filePath).date).toBe('2026-09');
+  });
 
-    expect(result.abstract).toBeUndefined();
-    expect(result.source).toBeUndefined();
+  it('allows absent weight but rejects non-finite or non-numeric weights', () => {
+    const raw = { title: 'Test Title', authors: ['John Doe'], date: '2024-01-15' };
+    expect(normalizePublication(raw, filePath).weight).toBeUndefined();
+    expect(normalizePublication({ ...raw, weight: 0 }, filePath).weight).toBe(0);
+    for (const weight of [null, '2', NaN, Infinity]) {
+      expect(() => normalizePublication({ ...raw, weight }, filePath)).toThrow('weight');
+    }
   });
 
   it('includes video field when provided', () => {
@@ -158,19 +166,6 @@ describe('normalizePublication', () => {
     const result = normalizePublication(raw, filePath);
 
     expect(result.video).toBe('https://www.bilibili.com/video/BV1ewjw6qEbY');
-  });
-
-  it('returns undefined video when given empty string', () => {
-    const raw = {
-      title: 'Test Title',
-      authors: ['John Doe'],
-      date: '2024-01-15',
-      video: '   ',
-    };
-
-    const result = normalizePublication(raw, filePath);
-
-    expect(result.video).toBeUndefined();
   });
 
   it('returns undefined video when video field is omitted', () => {
@@ -223,45 +218,19 @@ describe('normalizePublicationLinks (via normalizePublication)', () => {
     expect(result.links).toBeUndefined();
   });
 
-  it('filters out non-string values from links', () => {
-    const raw = {
-      title: 'Test Title',
-      authors: ['John Doe'],
-      date: '2024-01-15',
-      links: {
-        pdf: 'https://example.com/paper.pdf',
-        code: null,
-        data: 42,
-        website: undefined,
-        project: true,
-      },
-    };
-
-    const result = normalizePublication(raw, filePath);
-
-    expect(result.links).toEqual({
-      pdf: 'https://example.com/paper.pdf',
-    });
+  it.each([null, 42, undefined, true])('rejects non-string link values: %s', (href) => {
+    expect(() => normalizePublication({
+      title: 'Test Title', authors: ['John Doe'], date: '2024-01-15',
+      links: { pdf: 'https://example.com/paper.pdf', code: href },
+    }, filePath)).toThrow(`publication link "code" in ${filePath}`);
   });
 
-  it('filters out links with empty names or hrefs', () => {
-    const raw = {
-      title: 'Test Title',
-      authors: ['John Doe'],
-      date: '2024-01-15',
-      links: {
-        pdf: 'https://example.com/paper.pdf',
-        '': 'https://example.com/empty-name',
-        code: '   ',
-        website: '',
-      },
-    };
-
-    const result = normalizePublication(raw, filePath);
-
-    expect(result.links).toEqual({
-      pdf: 'https://example.com/paper.pdf',
-    });
+  it.each([
+    { '': 'https://example.com' }, { '   ': 'https://example.com' }, { code: '   ' }, { code: '' },
+  ])('rejects links with empty names or hrefs: %j', (links) => {
+    expect(() => normalizePublication({
+      title: 'Test Title', authors: ['John Doe'], date: '2024-01-15', links,
+    }, filePath)).toThrow('publication link');
   });
 
   it('returns undefined when links is not provided', () => {
@@ -276,30 +245,15 @@ describe('normalizePublicationLinks (via normalizePublication)', () => {
     expect(result.links).toBeUndefined();
   });
 
-  it('returns undefined when links is null', () => {
+  it.each([null, [], ['https://example.com'], '', false, 42])('rejects malformed links: %j', (links) => {
     const raw = {
       title: 'Test Title',
       authors: ['John Doe'],
       date: '2024-01-15',
-      links: null,
+      links,
     };
 
-    const result = normalizePublication(raw, filePath);
-
-    expect(result.links).toBeUndefined();
-  });
-
-  it('returns undefined when links is an array', () => {
-    const raw = {
-      title: 'Test Title',
-      authors: ['John Doe'],
-      date: '2024-01-15',
-      links: ['https://example.com'],
-    };
-
-    const result = normalizePublication(raw, filePath);
-
-    expect(result.links).toBeUndefined();
+    expect(() => normalizePublication(raw, filePath)).toThrow(`publication links in ${filePath}`);
   });
 
   it('trims whitespace from link names and hrefs', () => {

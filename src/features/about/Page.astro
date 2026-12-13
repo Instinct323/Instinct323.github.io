@@ -4,24 +4,31 @@ import LinksSection from '~/features/about/Links.astro';
 import Profile from '~/features/about/Profile.astro';
 import PublicationsSection from '~/features/about/publication/List.astro';
 import { profile } from '~/shared/content/profile';
-import type { MediaConfig } from '~/shared/media/config';
+import type { ImagePolicy } from '~/shared/media/types';
 import introductionRaw from '/content/about/introduction.md?raw';
 import { renderIntroduction } from '~/shared/content/markdown';
 import { loadPublications } from '~/features/about/publication/loader';
 import { loadContentImageResolved } from '~/shared/media/image';
-import { computeContentImageOptionsFromConfig } from '~/shared/media/surface';
-import { AVATAR_RELATIVE_PATH } from '~/shared/content/paths';
+import { mediumImageOptions, MOBILE_BREAKPOINT } from '~/shared/media/sizing';
+import { ABOUT_AVATAR_SIZES, AVATAR_RELATIVE_PATH } from '~/shared/content/paths';
 
 interface Props {
-  mediaConfig: MediaConfig;
+  imageConfig: ImagePolicy;
 }
 
-const { mediaConfig } = Astro.props;
+const { imageConfig } = Astro.props;
 const introductionHtml = renderIntroduction(introductionRaw).html;
 const publications = loadPublications(profile.name);
 const avatarImage = loadContentImageResolved(
   AVATAR_RELATIVE_PATH,
-  computeContentImageOptionsFromConfig(mediaConfig, 'about', { alt: profile.name }),
+  {
+    alt: profile.name,
+    ...mediumImageOptions(
+      imageConfig,
+      [...ABOUT_AVATAR_SIZES],
+      `(max-width: ${MOBILE_BREAKPOINT}px) ${ABOUT_AVATAR_SIZES[0]}px, ${ABOUT_AVATAR_SIZES[1]}px`,
+    ),
+  },
 );
 const profileName = profile.name;
 ---

@@ -1,5 +1,4 @@
 const RECORD_CONTROL_SELECTOR = '[data-record-control]';
-const RECORD_AUDIO_SELECTOR = '[data-record-audio]';
 const RECORD_BUTTON_SELECTOR = '[data-record-button]';
 const RECORD_STATUS_SELECTOR = '[data-record-status]';
 const PROGRESS_SAVE_INTERVAL_MS = 5000;
@@ -21,18 +20,28 @@ interface RecordControlState {
 
 function getRecordControlElements(root: ParentNode): RecordControlElements | null {
   const control = root.querySelector<HTMLElement>(RECORD_CONTROL_SELECTOR);
-  if (!control) {
+  if (!control || control.dataset.recordInitialized === 'true') {
     return null;
   }
 
-  const audio = control.querySelector<HTMLAudioElement>(RECORD_AUDIO_SELECTOR);
-  const source = audio?.querySelector<HTMLSourceElement>('source');
   const button = control.querySelector<HTMLButtonElement>(RECORD_BUTTON_SELECTOR);
   const status = control.querySelector<HTMLElement>(RECORD_STATUS_SELECTOR);
-  if (!audio || !source || !button || !status) {
+  const { recordSrc, recordType } = control.dataset;
+  if (!recordSrc || !recordType || !button || !status) {
     console.warn('Record control markup is incomplete.');
     return null;
   }
+
+  const audio = document.createElement('audio');
+  audio.dataset.recordAudio = '';
+  audio.dataset.testid = 'record-control-audio';
+  audio.preload = 'none';
+  audio.setAttribute('aria-label', 'Music track');
+  const source = document.createElement('source');
+  source.src = recordSrc;
+  source.type = recordType;
+  audio.append(source);
+  control.prepend(audio);
 
   return { control, audio, source, button, status };
 }
@@ -152,7 +161,7 @@ function canPlayConfiguredSource(audio: HTMLAudioElement, source: HTMLSourceElem
 
 export function initRecordControl(root: ParentNode = document): void {
   const elements = getRecordControlElements(root);
-  if (!elements || elements.control.dataset.recordInitialized === 'true') {
+  if (!elements) {
     return;
   }
   elements.control.dataset.recordInitialized = 'true';
@@ -263,4 +272,13 @@ export function initRecordControl(root: ParentNode = document): void {
   source.addEventListener('error', reportLoadFailure);
 
   window.addEventListener('pagehide', saveProgress);
+
+  const preloadMetadata = () => {
+    audio.preload = 'metadata';
+  };
+  if (document.readyState === 'complete' || (readStoredTime(storageKey) ?? 0) > 0) {
+    preloadMetadata();
+  } else {
+    window.addEventListener('load', preloadMetadata, { once: true });
+  }
 }

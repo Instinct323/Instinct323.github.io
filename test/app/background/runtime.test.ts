@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { initStarfield } from '../../../src/app/background/bootstrap';
 import type { StarfieldEffectConfig } from '../../../src/app/background/types';
