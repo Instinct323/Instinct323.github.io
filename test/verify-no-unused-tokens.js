@@ -5,7 +5,7 @@ import { collectFiles } from './helpers/collect-files.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '..');
-const TOKENS_FILE_PATH = path.join(ROOT_DIR, 'src', 'styles', 'tokens.css');
+const TOKENS_FILE_PATH = path.join(ROOT_DIR, 'src', 'shared', 'styles', 'tokens.css');
 const SCAN_TARGETS = [
   path.join(ROOT_DIR, 'src'),
   path.join(ROOT_DIR, 'test'),
@@ -97,7 +97,7 @@ async function main() {
   }
 
   const sorted_unused_tokens = unused_tokens.sort((left, right) => left.localeCompare(right));
-  console.error(`Detected ${sorted_unused_tokens.length} unused CSS tokens in src/styles/tokens.css:`);
+  console.error(`Detected ${sorted_unused_tokens.length} unused CSS tokens in src/shared/styles/tokens.css:`);
 
   for (const token_name of sorted_unused_tokens) {
     console.error(`- ${token_name}`);

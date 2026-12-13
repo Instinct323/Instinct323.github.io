@@ -1,6 +1,13 @@
 ---
-import Blog from '~/components/Blog.astro';
-import { posts } from '~/data/posts';
+import Layout from '~/app/Layout.astro';
+import Blog from '~/features/blog/Blog.astro';
+import { posts } from '~/features/blog/posts';
+import { renderArticle } from '~/shared/content/markdown';
+
+const post = posts[0];
+const { html, hasMath } = renderArticle(post.content, post.sourcePath);
 ---
 
-<Blog post={posts[0]} title="Blog" />
+<Layout title="Blog" needsKatex={hasMath} contentWidth="wide">
+  <Blog post={post} html={html} />
+</Layout>

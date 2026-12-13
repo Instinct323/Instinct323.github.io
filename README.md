@@ -30,7 +30,7 @@ bun run preview
 
 1. Open the printed URL in Chrome. Keep DevTools **Network** open; enable **Disable cache**. Choose **3G** or custom download **400 Kbps**, upload **200 Kbps**, latency **500 ms**.
 2. Hard-refresh Home/Photography; scroll to unloaded images. Check image previews, the existing SVG loader, and blurred backgrounds before full images appear.
-3. Click different Blog articles; navigation exceeding **150 ms** shows the top loading bar.
+3. Switch between site pages and Blog articles; navigation exceeding **150 ms** shows the top loading bar.
 4. Restore **No throttling**; uncheck **Disable cache**. Never add temporary project delays.
 5. Start music, visit About, Photography and Blog, then return Home using links and browser history. Check that playback advances without interruption, the background and navigation stay visible, and the carousel and publication toggles still respond on return.
 
@@ -40,14 +40,21 @@ bun run preview
 ├── content/       # about, background, blog/{slug}, music, photography, pub-root
 │   └── config.jsonc
 ├── scripts/
-├── src/           # components, core, data, features, pages, plugins, styles, types
-├── test/          # Mirrors src/; includes production-output checks
+├── src/
+│   ├── app/       # Persistent shell, navigation, site configuration, background and music
+│   ├── features/  # About, Blog, Home (including Swiper) and Photography
+│   ├── pages/     # Astro routes and static asset endpoints
+│   ├── shared/    # Content, media, configuration contracts, styles and page lifecycle
+│   └── types/     # External module declarations
+├── test/          # App, feature and shared tests plus production-output checks
 └── package.json
 ```
 
+Routes compose the shell and page features. Keep features independent of each other and of `app/`. Both layers can use `shared/`, which must not import either one. Keep filesystem access and asset generation out of browser entry points.
+
 ## Site Configuration
 
-- `content/config.jsonc`: `src/data/site-config.ts` separates parsing from file/music checks; Astro calls `readSiteConfig()`. Pages share validated site/media settings through `src/data/site.ts`. `metadata.siteUrl` drives site URL/SEO. Missing required fields fail with filename and field. Config edits restart the dev server; other content uses Vite invalidation.
+- `content/config.jsonc`: `src/app/config.ts` separates parsing from file/music checks; Astro calls `readSiteConfig()`. Pages share validated site/media settings through `src/app/site.ts`. `metadata.siteUrl` drives site URL/SEO. Missing required fields fail with filename and field. Config edits restart the dev server; other content uses Vite invalidation.
 - `home.layout.sectionOrder`: nonempty; `hero`/`carousel` in either order, each at most once. Duplicates are rejected here, in `navigation.order`, and in `home.editorialHero.deckFields`.
 - `music`: bare `.ogg` filename in `content/music/`. Build validates/publishes only that asset through static `music/[file].ts` at `/music/{URL-encoded filename}`. Development uses the same endpoint; neither copies content into `public/`.
 
@@ -59,8 +66,9 @@ bun run preview
 ## Navigation and Blog Routes
 
 - `/blog/` opens the first article. `content/blog/{slug}/README.md` produces `/blog/{slug}/`, preserving case. The article list sits beside text on desktop, above it on mobile.
-- The shared Astro `ClientRouter` replaces only `[data-page-outlet]` on site navigation. The header, footer, background, starfield and music player stay in place. The destination HTML supplies head metadata, shell styles and active navigation state. Only navigation between Blog pages shows the loading bar, after 150 ms.
-- Put route-specific markup and scripts inside the layout slot, not after `</Layout>`. Initialize page interactions on `astro:page-load` and release page resources on `astro:before-swap`. Keep shared controls outside the outlet.
+- The shared Astro `ClientRouter` replaces only `[data-page-outlet]` on site navigation. The header, footer, background, starfield, music player and loading bar stay in place. The destination HTML supplies head metadata, shell styles and active navigation state. All page and Blog article navigation shows the loading bar after 150 ms; hash-only navigation does not.
+- The header keeps navigation at its normal size whenever its measured content fits; only overflowing navigation text and horizontal spacing scale down. Without JavaScript, links wrap instead.
+- Put route-specific markup and scripts inside the layout slot, not after `</Layout>`. Use `onPageMount` from `src/shared/lifecycle.ts` for page interactions: it mounts the matching root on `astro:page-load` and runs the returned cleanup on `astro:before-swap`. Keep shared controls outside the outlet.
 - Native links still work without JavaScript. Full document loads, including reloads and native fallbacks, cannot guarantee uninterrupted playback. Hash article selection and the blog JSON API are removed.
 
 ## Progressive Interaction

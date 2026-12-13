@@ -1,7 +1,7 @@
 ---
-import GallerySectionContent from './SectionContent.astro';
-import type { GridColumns } from '~/features/site/image-config';
-import type { MediaAlbum, MediaImage } from '~/core/media/types';
+import Thumbnail from './Thumbnail.astro';
+import type { GridColumns } from '~/shared/media/config';
+import type { MediaAlbum, MediaImage } from '~/shared/media/types';
 
 interface Props {
   sectionId: string;
@@ -24,6 +24,7 @@ const {
   gap,
   placeholderEffectName,
 } = Astro.props;
+
 ---
 
 <section
@@ -33,17 +34,68 @@ const {
 >
   <h2 class="section-title" data-testid={`gallery-section-title-${sectionId}`}>{sectionTitle}</h2>
 
-  <GallerySectionContent
-    sectionTitle={sectionTitle}
-    images={images}
-    albums={albums}
-    columns={columns}
-    gap={gap}
-    placeholderEffectName={placeholderEffectName}
-  />
+  {albums?.map((album) => (
+    <div class="album-subsection" data-testid={`album-${album.id}`}>
+      <h3 class="album-title">{album.title}</h3>
+      <div data-testid="gallery-grid" class="gallery-grid" style={`--columns-desktop: ${columns.desktop}; --columns-mobile: ${columns.mobile}; --gap: ${gap}`}>
+        {album.images.length > 0 ? (
+          album.images.map((image) => (
+            <Thumbnail image={image} placeholderEffectName={placeholderEffectName} />
+          ))
+        ) : (
+          <div data-testid="gallery-empty" class="empty-state">
+            <p class="empty-message">No photos in {album.title} yet.</p>
+          </div>
+        )}
+      </div>
+    </div>
+  ))}
+  {images.length > 0 && (
+    <div data-testid="gallery-grid" class="gallery-grid" style={`--columns-desktop: ${columns.desktop}; --columns-mobile: ${columns.mobile}; --gap: ${gap}`}>
+      {images.map((image) => (
+        <Thumbnail image={image} placeholderEffectName={placeholderEffectName} />
+      ))}
+    </div>
+  )}
 </section>
 
 <style>
+  .gallery-grid {
+    display: grid;
+    grid-template-columns: repeat(var(--columns-desktop), minmax(0, 1fr));
+    gap: var(--gap);
+  }
+
+  .empty-state {
+    padding: 3rem 1.5rem;
+    text-align: center;
+    background: rgba(255, 255, 255, 0.8);
+    border-radius: 0.25rem;
+    border: 1px dashed var(--shell-elevated-surface-border);
+  }
+
+  .empty-message {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.9375rem;
+  }
+
+  .album-subsection {
+    margin-bottom: var(--space-stack-lg);
+  }
+
+  .album-subsection:last-child {
+    margin-bottom: 0;
+  }
+
+  .album-title {
+    margin: 0 0 var(--space-stack-sm) 0;
+    font-size: 1rem;
+    font-weight: 500;
+    color: var(--gallery-subtitle-color, #243b53);
+    letter-spacing: -0.005em;
+  }
+
   .gallery-section {
     /* Remove margin-bottom; spacing is handled by .gallery-container gap */
     scroll-margin-top: var(--photo-scroll-offset);
@@ -63,6 +115,14 @@ const {
   }
 
   @media (max-width: 767px) {
+    .gallery-grid {
+      grid-template-columns: repeat(var(--columns-mobile), minmax(0, 1fr));
+    }
+
+    .album-title {
+      font-size: 0.9375rem;
+    }
+
     .section-title {
       font-size: 1.125rem;
     }

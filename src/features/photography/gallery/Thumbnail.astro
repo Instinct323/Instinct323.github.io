@@ -2,11 +2,11 @@
 // GalleryImage.astro - Individual image card component
 // Photo keeps Astro image transforms and the gallery's source-sized fallback.
 
-import Photo from '~/components/Photo.astro';
-import ImageFrame from '~/components/ImageFrame.astro';
-import { generateImagePreview } from '~/core/media/image';
+import Photo from '~/shared/media/Photo.astro';
+import ImageFrame from '~/shared/media/ImageFrame.astro';
+import { generateImagePreview } from '~/shared/media/image';
 
-import type { MediaImage } from '~/core/media/types';
+import type { MediaImage } from '~/shared/media/types';
 
 interface Props {
   image: MediaImage;

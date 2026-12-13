@@ -1,0 +1,86 @@
+---
+import ContentSection from '~/features/about/Content.astro';
+import LinksSection from '~/features/about/Links.astro';
+import Profile from '~/features/about/Profile.astro';
+import PublicationsSection from '~/features/about/publication/List.astro';
+import { profile } from '~/shared/content/profile';
+import type { MediaConfig } from '~/shared/media/config';
+import introductionRaw from '/content/about/introduction.md?raw';
+import { renderIntroduction } from '~/shared/content/markdown';
+import { loadPublications } from '~/features/about/publication/loader';
+import { loadContentImageResolved } from '~/shared/media/image';
+import { computeContentImageOptionsFromConfig } from '~/shared/media/surface';
+import { AVATAR_RELATIVE_PATH } from '~/shared/content/paths';
+
+interface Props {
+  mediaConfig: MediaConfig;
+}
+
+const { mediaConfig } = Astro.props;
+const introductionHtml = renderIntroduction(introductionRaw).html;
+const publications = loadPublications(profile.name);
+const avatarImage = loadContentImageResolved(
+  AVATAR_RELATIVE_PATH,
+  computeContentImageOptionsFromConfig(mediaConfig, 'about', { alt: profile.name }),
+);
+const profileName = profile.name;
+---
+
+<section
+  class="about-page page-container layout-content-container"
+>
+  <div class="about-container">
+    <aside class="left-rail">
+      <Profile avatarImage={avatarImage} facts={profile.facts} />
+    </aside>
+
+    <div class="about-content">
+      <LinksSection links={profile.links} />
+      <ContentSection introductionHtml={introductionHtml} />
+      <PublicationsSection publications={publications} highlightAuthor={profileName} />
+    </div>
+  </div>
+</section>
+
+<style>
+  .about-container {
+    display: grid;
+    grid-template-columns: 260px 1fr;
+    gap: 2.5rem;
+    align-items: start;
+  }
+
+  .about-page :global(.card) {
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .left-rail {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-stack-md);
+    position: sticky;
+    min-width: 0;
+    /* Keep a visible gap so the sticky rail does not visually collide with the header. */
+    top: calc(var(--header-height) + var(--space-stack-sm));
+  }
+
+  .about-content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-stack-md);
+    min-width: 0; /* Prevent overflow */
+  }
+
+  @media (max-width: 767px) {
+    .about-container {
+      grid-template-columns: 1fr;
+      gap: 1.5rem;
+    }
+
+    .left-rail {
+      position: static;
+      align-items: stretch;
+    }
+  }
+</style>

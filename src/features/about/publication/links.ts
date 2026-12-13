@@ -1,4 +1,4 @@
-import { slugToTitle } from '~/core/content/normalize';
+import { slugToTitle } from '~/shared/content/normalize';
 import type { Publication } from '~/features/about/publication/types';
 
 /** A publication link entry with display label. */

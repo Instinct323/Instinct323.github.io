@@ -2,8 +2,8 @@ import type { APIRoute } from 'astro';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { lookup } from 'mrmime';
-import { renderArticle, renderIntroduction } from '~/data/markdown';
-import { posts } from '~/data/posts';
+import { renderArticle, renderIntroduction } from '~/shared/content/markdown';
+import { posts } from '~/features/blog/posts';
 import introductionRaw from '/content/about/introduction.md?raw';
 
 const attachments = new Set([

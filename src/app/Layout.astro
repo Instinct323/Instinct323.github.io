@@ -1,0 +1,242 @@
+---
+// Layout.astro — shared shell with explicit configuration and background dependencies.
+import { ClientRouter } from 'astro:transitions';
+import LayoutHead from './Head.astro';
+import Footer from './Footer.astro';
+import Header from './Header.astro';
+import Background from './background/Background.astro';
+import RecordControl from './music/RecordControl.astro';
+import { siteConfig } from '~/app/site';
+import { resolveMusicConfig } from './music/music';
+import { resolveLayoutSeo } from './seo';
+import { buildShellStyle } from './shell';
+import './shell.css';
+import '~/shared/styles/tokens.css';
+
+interface Props {
+  title?: string;
+  description?: string;
+  type?: 'website' | 'article';
+  noindex?: boolean;
+  shell?: string;
+  contentWidth?: string;
+  needsKatex?: boolean;
+}
+
+const {
+  title,
+  description,
+  type = 'website',
+  noindex = false,
+  shell = 'default',
+  contentWidth = 'standard',
+  needsKatex = false,
+} = Astro.props;
+
+const siteMetadata = siteConfig.metadata;
+const musicConfig = resolveMusicConfig(siteConfig.music);
+
+if (!Astro.site) {
+  throw new Error('Astro.site is missing. Check metadata.siteUrl in content/config.jsonc and site in astro.config.mjs.');
+}
+const siteUrl = Astro.site;
+
+const {
+  resolvedTitle,
+  resolvedDescription,
+  keyword,
+  canonicalUrl,
+  sitemapUrl,
+} = resolveLayoutSeo({ title, description, siteMetadata, siteUrl, pathname: Astro.url.pathname });
+
+const shellStyle = buildShellStyle(shell, contentWidth);
+
+---
+
+<!doctype html>
+<html lang="en" transition:animate="none">
+  <head>
+    <LayoutHead
+      generator={Astro.generator}
+      title={resolvedTitle}
+      description={resolvedDescription}
+      keyword={keyword}
+      canonicalUrl={canonicalUrl}
+      sitemapUrl={sitemapUrl}
+      type={type}
+      noindex={noindex}
+      needsKatex={needsKatex}
+    />
+    <ClientRouter fallback="swap" />
+    <slot name="head" />
+    <script is:inline>
+      (() => {
+        if (document.querySelector('.site-frame')?.hasAttribute('data-background-preview')) return;
+        // Keep the shared background visible instead of replaying the cold-load fade.
+        if (document.referrer && new URL(document.referrer).origin === location.origin) return;
+        if (performance.getEntriesByType('navigation')[0]?.type === 'back_forward') return;
+
+        document.documentElement.dataset.backgroundPreview = 'true';
+
+        const initializeBackground = () => {
+          const backgroundFrame = document.querySelector('.site-frame');
+          const desktopQuery = window.matchMedia('(min-width: 768px)');
+          backgroundFrame.dataset.backgroundPreview = 'true';
+
+          for (const layer of backgroundFrame.querySelectorAll('.site-background-variant')) {
+            const loadBackground = () => {
+              const image = new Image();
+              image.decoding = 'async';
+              image.fetchPriority = 'low';
+              image.src = layer.style.getPropertyValue('--page-bg-url').trim().match(/^url\((["']?)(.*?)\1\)$/)[2];
+              void image.decode().then(() => {
+                layer.dataset.backgroundReady = 'true';
+              }).catch(() => {
+                // Keep the image-derived preview if loading or decoding fails.
+              });
+            };
+
+            if (layer.matches('.site-background-desktop') === desktopQuery.matches) {
+              loadBackground();
+            } else {
+              desktopQuery.addEventListener('change', loadBackground, { once: true });
+            }
+          }
+        };
+
+        if (document.readyState === 'loading') {
+          document.addEventListener('readystatechange', initializeBackground, { once: true });
+        } else {
+          initializeBackground();
+        }
+      })();
+    </script>
+  </head>
+  <body data-shell={shell} style={shellStyle}>
+    <div
+      class="navigation-progress"
+      data-navigation-progress
+      aria-hidden="true"
+      transition:persist="navigation-progress"
+      transition:animate="none"
+    />
+    <Background />
+    <main class="site-shell" data-shell={shell} data-testid="site-shell">
+      <Header />
+      <div class="page-stage">
+        <div data-page-outlet tabindex="-1">
+          <slot />
+        </div>
+      </div>
+      <Footer />
+    </main>
+    <RecordControl music={musicConfig} />
+    <script>
+      import { initStarfieldFromDocument } from './background/bootstrap';
+      import { initRecordControl } from './music/record-control';
+      import { initOutletSwap } from './outlet';
+
+      initStarfieldFromDocument();
+      initRecordControl();
+
+      initOutletSwap();
+
+      let progress: HTMLElement | null = null;
+      let activeSignal: AbortSignal | undefined;
+
+      const resetProgress = () => {
+        activeSignal = undefined;
+        if (!progress) return;
+        delete progress.dataset.state;
+        // Flush cancelled CSS transitions so repeated clicks restart the delay.
+        progress.getAnimations().forEach((animation) => animation.cancel());
+        progress = null;
+      };
+
+      document.addEventListener('astro:before-preparation', (event) => {
+        resetProgress();
+        // Hash-only navigation does not load another page.
+        if (event.from.pathname === event.to.pathname && event.from.search === event.to.search) return;
+        if (event.defaultPrevented || event.signal.aborted) return;
+
+        progress = document.querySelector<HTMLElement>('[data-navigation-progress]');
+        if (!progress) return;
+        const { signal, loader } = event;
+        activeSignal = signal;
+        const cancelProgress = () => {
+          if (activeSignal === signal) resetProgress();
+        };
+        signal.addEventListener('abort', cancelProgress, { once: true });
+
+        // Astro falls back to a document navigation when its loader cancels.
+        event.loader = async () => {
+          if (activeSignal === signal && progress) progress.dataset.state = 'loading';
+          try {
+            await loader();
+            if (event.defaultPrevented || signal.aborted) cancelProgress();
+          } catch (error) {
+            cancelProgress();
+            throw error;
+          }
+        };
+      });
+
+      document.addEventListener('astro:before-swap', (event) => {
+        if (activeSignal !== event.signal) return;
+        // Tie completion to this navigation, not a stale page-load from an older one.
+        void event.viewTransition.finished.then(
+          () => {
+            if (activeSignal !== event.signal) return;
+            if (!progress || getComputedStyle(progress).visibility === 'hidden') resetProgress();
+            else progress.dataset.state = 'complete';
+          },
+          () => {
+            if (activeSignal === event.signal) resetProgress();
+          },
+        );
+      });
+
+      document.addEventListener('transitionend', (event) => {
+        if (event.target === progress && event.propertyName === 'opacity' && progress?.dataset.state === 'complete') resetProgress();
+      });
+      window.addEventListener('pagehide', resetProgress);
+    </script>
+  </body>
+</html>
+
+<style>
+  .navigation-progress {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 100;
+    height: 2px;
+    background: var(--link-accent);
+    pointer-events: none;
+    visibility: hidden;
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+
+  .navigation-progress:global([data-state='loading']) {
+    visibility: visible;
+    transform: scaleX(0.85);
+    transition: visibility 0s 150ms, transform 8s cubic-bezier(0.1, 0.5, 0.1, 1) 150ms;
+  }
+
+  .navigation-progress:global([data-state='complete']) {
+    visibility: visible;
+    opacity: 0;
+    transform: scaleX(1);
+    transition: transform 160ms ease-out, opacity 150ms 160ms;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .navigation-progress:global([data-state='loading']) {
+      transition: visibility 0s 150ms;
+    }
+
+    .navigation-progress:global([data-state='complete']) {
+      transition: opacity 1ms;
+    }
+  }
+</style>

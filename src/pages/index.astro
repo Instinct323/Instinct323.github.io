@@ -1,11 +1,11 @@
 ---
-import Layout from '~/features/layout/Layout.astro';
-import EditorialHero from '~/features/home/sections/Hero.astro';
-import FeaturedMediaCarousel from '~/plugins/swiper/FeaturedMediaCarousel.astro';
-import { loadFeaturedSlides } from '~/features/home/featured-slides';
-import { profile } from '~/data/profile';
-import { siteConfig, mediaConfig } from '~/data/site';
-import { imageViewportBootstrap } from '~/core/runtime/image-loading';
+import Layout from '~/app/Layout.astro';
+import EditorialHero from '~/features/home/Hero.astro';
+import FeaturedMediaCarousel from '~/features/home/carousel/Carousel.astro';
+import { loadFeaturedSlides } from '~/features/home/home';
+import { profile } from '~/shared/content/profile';
+import { siteConfig, mediaConfig } from '~/app/site';
+import { imageViewportBootstrap } from '~/shared/media/image-loading';
 
 const homepageConfig = siteConfig.home;
 const featuredSlides = await loadFeaturedSlides(mediaConfig);

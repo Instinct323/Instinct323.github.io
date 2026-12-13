@@ -1,6 +1,8 @@
 ---
-import Blog from '~/components/Blog.astro';
-import { posts, type BlogPost } from '~/data/posts';
+import Layout from '~/app/Layout.astro';
+import Blog from '~/features/blog/Blog.astro';
+import { posts, type BlogPost } from '~/features/blog/posts';
+import { renderArticle } from '~/shared/content/markdown';
 
 export function getStaticPaths() {
   return posts.map((post) => ({
@@ -14,6 +16,9 @@ interface Props {
 }
 
 const { post } = Astro.props;
+const { html, hasMath } = renderArticle(post.content, post.sourcePath);
 ---
 
-<Blog post={post} title={post.title} type="article" />
+<Layout title={post.title} type="article" needsKatex={hasMath} contentWidth="wide">
+  <Blog post={post} html={html} />
+</Layout>

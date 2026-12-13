@@ -1,0 +1,142 @@
+---
+import 'swiper/css';
+import 'swiper/css/navigation';
+import 'swiper/css/pagination';
+import 'swiper/css/effect-coverflow';
+import './styles.css';
+import ImageFrame from '~/shared/media/ImageFrame.astro';
+import { generateImagePreview } from '~/shared/media/image';
+import { clamp } from '~/shared/utils';
+import type { ContentImage } from '~/shared/media/types';
+import Photo from '~/shared/media/Photo.astro';
+import type { HomePageCarouselConfig } from '~/shared/config/home';
+
+// Contract: Render the full featured-media carousel region used on the home page,
+// including slide markup, controls, and client bootstrap hooks.
+
+interface Props {
+  slides: ContentImage[];
+  settings: HomePageCarouselConfig;
+  placeholderEffectName: string;
+}
+
+const { slides, settings, placeholderEffectName } = Astro.props;
+const totalSlides = slides.length;
+const hasSlides = totalSlides > 0;
+const hasMultiSlides = totalSlides > 1;
+const showArrows = settings.showNavigationArrows && hasMultiSlides;
+const showIndicator = settings.showIndicator && hasMultiSlides;
+const showControls = showArrows || showIndicator;
+const counterPadLength = Math.max(1, settings.counterPadLength);
+const firstProgressWidth = totalSlides > 0 ? (100 / totalSlides) : 100;
+const visual = settings.visual;
+const slideWidthDesktop = visual.slideWidth.desktop;
+const slideWidthTablet = visual.slideWidth.tablet;
+const slideWidthMobile = visual.slideWidth.mobile;
+const inactiveOpacity = clamp(visual.inactiveOpacity, 0, 1);
+// Reuse the existing inline placeholders as light sources; no extra image requests.
+const slidePreviews = await Promise.all(slides.map(slide => generateImagePreview(slide.path, 24)));
+
+const prevIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>`;
+const nextIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>`;
+
+---
+
+{hasSlides ? (
+  <div
+    class="swiper home-carousel"
+    data-testid="home-carousel"
+    data-counter-pad-length={counterPadLength}
+    data-space-between={visual.spaceBetween}
+    data-slide-width-desktop={slideWidthDesktop}
+    data-slide-width-tablet={slideWidthTablet}
+    data-slide-width-mobile={slideWidthMobile}
+    data-inactive-opacity={inactiveOpacity}
+    aria-label={settings.ariaLabel}
+    aria-roledescription="carousel"
+    style={`--carousel-slide-width-desktop: ${slideWidthDesktop}; --carousel-slide-width-tablet: ${slideWidthTablet}; --carousel-slide-width-mobile: ${slideWidthMobile}; --carousel-inactive-opacity: ${inactiveOpacity};`}
+  >
+    <nav class="carousel-fallback-nav" aria-label="Choose a featured image">
+      {slides.map((_slide, index) => (
+        <a href={`#featured-carousel-slide-${index + 1}`}>Image {index + 1}</a>
+      ))}
+    </nav>
+    <div id="featured-carousel-viewport" class="swiper-wrapper" data-testid="carousel-viewport" tabindex="-1" role="region" aria-label={settings.ariaLabel}>
+      {slides.map((slide, index) => (
+        <div
+          class="swiper-slide"
+          id={`featured-carousel-slide-${index + 1}`}
+          data-testid={`carousel-slide-${index}`}
+          aria-label={`Slide ${index + 1} of ${totalSlides}`}
+          style={{ '--carousel-preview': `url("${slidePreviews[index]}")` }}
+        >
+          <div class="slide-media-frame">
+            <ImageFrame
+              placeholderEffectName={placeholderEffectName}
+              preview={slidePreviews[index]}
+            >
+              <Photo
+                image={slide}
+                width={slide.responsive.widths.at(-1)}
+                loading="lazy"
+                decoding="async"
+                fetchpriority="auto"
+              />
+            </ImageFrame>
+          </div>
+        </div>
+      ))}
+    </div>
+
+    {showControls && (
+      <>
+        {showArrows && (
+          <>
+            {/* Floating Minimalist Arrows */}
+            <button
+              type="button"
+              class="nav-arrow nav-arrow--prev"
+              data-testid="carousel-prev"
+              aria-label={settings.prevButtonAriaLabel}
+            >
+              <Fragment set:html={prevIcon} />
+            </button>
+
+            <button
+              type="button"
+              class="nav-arrow nav-arrow--next"
+              data-testid="carousel-next"
+              aria-label={settings.nextButtonAriaLabel}
+            >
+              <Fragment set:html={nextIcon} />
+            </button>
+          </>
+        )}
+
+        {showIndicator && (
+          <div class="elegant-indicator">
+            <div class="indicator-counter">
+              <span class="count-current">{String(1).padStart(counterPadLength, '0')}</span>
+              <span class="count-separator"></span>
+              <span class="count-total">{totalSlides.toString().padStart(counterPadLength, '0')}</span>
+            </div>
+            <div class="indicator-progress">
+               <div class="indicator-progress-fill" style={`width: ${firstProgressWidth}%`} />
+            </div>
+          </div>
+        )}
+      </>
+    )}
+  </div>
+) : (
+  <div class="swiper-empty" data-testid="home-coverflow-empty">
+    <p>{settings.emptyText}</p>
+  </div>
+)}
+
+{hasSlides && <script>
+  import { onPageMount } from '~/shared/lifecycle';
+  import { initCarouselWithPrewarm } from './client';
+
+  onPageMount('.home-carousel', initCarouselWithPrewarm);
+</script>}

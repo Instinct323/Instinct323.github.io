@@ -1,8 +1,8 @@
 import type { APIRoute } from 'astro';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { siteConfig } from '~/data/site';
-import { MUSIC_VORBIS_MIME_TYPE } from '~/core/config/music';
+import { siteConfig } from '~/app/site';
+import { MUSIC_VORBIS_MIME_TYPE } from '~/app/music/music';
 
 export function getStaticPaths() {
   return [{

@@ -1,7 +1,7 @@
 import { defineConfig } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
 import path from 'node:path';
-import { readSiteConfig, siteConfigPath } from './src/data/site-config.ts';
+import { readSiteConfig, siteConfigPath } from './src/app/config.ts';
 
 const DEV_RESPONSE_DELAY_MS = 500;
 

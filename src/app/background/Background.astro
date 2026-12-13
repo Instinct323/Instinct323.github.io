@@ -1,0 +1,34 @@
+---
+import { siteConfig, mediaConfig } from '~/app/site';
+import { loadLayoutBackgrounds } from './images';
+
+const {
+  backgroundMobile,
+  backgroundDesktop,
+  backgroundMobilePreview,
+  backgroundDesktopPreview,
+} = await loadLayoutBackgrounds(mediaConfig.image);
+const starfieldConfig = siteConfig.effects.starfield;
+---
+
+<div
+  class="site-frame"
+  aria-hidden="true"
+>
+  <div class="site-background">
+    <div
+      class="site-background-variant site-background-mobile"
+      style={`--page-bg-url: url('${backgroundMobile.src}'); --page-bg-preview: url('${backgroundMobilePreview}')`}
+    ></div>
+    <div
+      class="site-background-variant site-background-desktop"
+      style={`--page-bg-url: url('${backgroundDesktop.src}'); --page-bg-preview: url('${backgroundDesktopPreview}')`}
+    ></div>
+  </div>
+  <canvas class="site-stars-background"></canvas>
+  <canvas
+    class="site-stars"
+    data-testid="site-stars"
+    data-starfield={JSON.stringify(starfieldConfig)}
+  ></canvas>
+</div>

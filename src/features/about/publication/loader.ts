@@ -1,7 +1,12 @@
-import { PUBLICATION_MODULES } from '~/core/content/astro-adapter/publications';
-import { compareByWeightAndDate } from '~/core/content/normalize';
+import { compareByWeightAndDate } from '~/shared/content/normalize';
 import type { Publication } from '~/features/about/publication/types';
 import { normalizePublication } from './normalize';
+
+// The publication loader validates each JSON value before use.
+const PUBLICATION_MODULES = import.meta.glob<unknown>(
+  '../../../../content/about/publication/*.json',
+  { eager: true, import: 'default' }
+);
 
 /** Sorts publications by author rank weight, then date, then title without mutating input. */
 export function sortPublicationsByAuthor(

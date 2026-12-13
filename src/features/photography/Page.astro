@@ -1,0 +1,118 @@
+---
+import GallerySection from '~/features/photography/gallery/Section.astro';
+import type { MediaConfig } from '~/shared/media/config';
+import { loadMediaTree } from '~/shared/media/gallery';
+import { imageViewportBootstrap } from '~/shared/media/image-loading';
+import '~/shared/styles/pills.css';
+
+interface Props {
+  mediaConfig: MediaConfig;
+}
+
+const { mediaConfig } = Astro.props;
+const mediaTree = await loadMediaTree(mediaConfig);
+const { categories } = mediaTree;
+const { grid } = mediaConfig;
+const imageConfig = mediaConfig.image;
+---
+
+<script is:inline data-astro-rerun set:html={imageViewportBootstrap} />
+<section class="photography-page page-container">
+  <nav class="sticky-nav" data-testid="photography-sticky-nav" aria-label="Gallery sections">
+    <div class="nav-inner layout-content-container">
+      {categories.map((category) => (
+        <a
+          href={`#${category.id}`}
+          class="pill"
+          data-testid={`photography-chip-${category.id}`}
+        >
+          {category.title}
+        </a>
+      ))}
+    </div>
+  </nav>
+
+  <div
+    class="gallery-container layout-content-container"
+  >
+    {categories.map(({ id, images, albums, testId, title }) => (
+      <GallerySection
+        sectionId={id}
+        sectionTitle={title}
+        images={images}
+        albums={albums}
+        sectionTestId={testId}
+        columns={grid.columns}
+        gap={grid.gap}
+        placeholderEffectName={imageConfig.placeholderEffect}
+      />
+    ))}
+  </div>
+</section>
+
+<style>
+  /*
+    Photography page spacing system (scoped to .photography-page so tokens
+    only affect this route's subtree).
+    Base gap unit = 1rem:
+    - gap-sm: gap between header and nav (sticky position), and gap between nav and section on anchor jump
+    - gap-section: space between sections (2 * gap-sm + nav-height) ensures nav fits between sections
+  */
+  .photography-page {
+    --photo-gap-sm: 1rem;
+    --photo-nav-height: 2rem;
+
+    /* Anchor scroll offset: header + gap-sm + nav-height + gap-sm */
+    /* When jumping to a section, the gap-sm after nav is the visible spacing */
+    --photo-scroll-offset: calc(var(--header-height) + var(--photo-gap-sm) + var(--photo-nav-height) + var(--photo-gap-sm));
+
+    /* Section spacing: 2 * gap-sm + nav-height */
+    --photo-gap-section: calc(2 * var(--photo-gap-sm) + var(--photo-nav-height));
+  }
+
+  .gallery-container {
+    /* Ensure last section has enough scroll space at page bottom */
+    padding-bottom: var(--photo-gap-section);
+  }
+
+  .sticky-nav {
+    position: sticky;
+    /* Sticky position: header + gap-sm */
+    top: calc(var(--header-height) + var(--photo-gap-sm));
+    z-index: 10;
+    box-sizing: border-box;
+
+    /* Padding bottom creates gap-sm between nav and gallery */
+    padding-bottom: var(--photo-gap-sm);
+  }
+
+  .nav-inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    height: var(--photo-nav-height);
+  }
+
+  @media (max-width: 767px) {
+    .sticky-nav {
+      /* Keep same gap-sm on mobile */
+      padding-bottom: var(--photo-gap-sm);
+    }
+
+    .nav-inner {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      justify-content: center;
+      gap: 0.5rem;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+      scroll-snap-type: x proximity;
+    }
+
+    .nav-inner::-webkit-scrollbar {
+      display: none;
+    }
+  }
+</style>

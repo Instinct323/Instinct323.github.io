@@ -1,5 +1,5 @@
 import type { Publication } from '~/features/about/publication/types';
-import { assertFiniteNumber, assertObject, assertString } from '~/core/validation/assert';
+import { assertFiniteNumber, assertObject, assertString } from '~/shared/validation';
 
 interface RawPublication {
   title?: unknown;

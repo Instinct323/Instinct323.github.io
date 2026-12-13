@@ -1,6 +1,7 @@
 ---
 import type { Publication } from '~/features/about/publication/types';
-import { resolvePublicationLinks, buildVideoEmbedUrl } from '~/features/about/publication/utils';
+import { resolvePublicationLinks } from './links';
+import { buildVideoEmbedUrl } from './video';
 
 /** Props for the publications list section. */
 interface Props {
@@ -267,15 +268,8 @@ const { publications, highlightAuthor } = Astro.props;
 </style>
 
 <script>
-  // Wire up expand/collapse toggles for abstracts and videos.
-  import {
-    destroyPublicationInteractions,
-    initPublicationLinkCue,
-    initPublicationPanelToggles,
-  } from '~/core/runtime/publication-toggles';
-  document.addEventListener('astro:page-load', () => {
-    initPublicationPanelToggles();
-    initPublicationLinkCue();
-  });
-  document.addEventListener('astro:before-swap', destroyPublicationInteractions);
+  import { onPageMount } from '~/shared/lifecycle';
+  import { mountPublicationInteractions } from './interactions';
+
+  onPageMount('.about-content', mountPublicationInteractions);
 </script>
