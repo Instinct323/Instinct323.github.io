@@ -24,6 +24,7 @@ const sections = layoutCfg.sectionOrder;
 >
   <script is:inline slot="head">
     (() => {
+      if (document.readyState !== 'loading') return;
       const root = document.documentElement;
       const navigation = performance.getEntriesByType('navigation')[0];
       let hasEntered = navigation?.type === 'back_forward'
@@ -45,10 +46,8 @@ const sections = layoutCfg.sectionOrder;
       root.dataset.homeEntrance = 'true';
     })();
   </script>
-  <script is:inline set:html={imageViewportBootstrap} />
+  <script is:inline data-astro-rerun set:html={imageViewportBootstrap} />
   <section class="home-page">
-    <div class="background-decor" aria-hidden="true"></div>
-    
       <div class:list={[
         'editorial-layout',
         'layout-content-container',
@@ -92,19 +91,6 @@ const sections = layoutCfg.sectionOrder;
     background: transparent;
     display: flex;
     flex-direction: column;
-  }
-
-  /* Home-only shading preserves the nebula at the edges and quiets the title area. */
-  .background-decor {
-    position: absolute;
-    inset: 0;
-    overflow: hidden;
-    pointer-events: none;
-    z-index: 0;
-    background:
-      radial-gradient(ellipse 37% 31% at 50% 26%, #070e24ec, transparent),
-      linear-gradient(115deg, #15265255, #120d2540 50%, #02091988),
-      linear-gradient(transparent 50%, #080d21aa);
   }
 
   /* Grid-based page layout. */
@@ -216,13 +202,6 @@ const sections = layoutCfg.sectionOrder;
 
   /* Mobile: tighter spacing and padding. */
   @media (max-width: 767px) {
-    .background-decor {
-      background:
-        radial-gradient(ellipse 75% 30% at 50% 24%, #070e24ec, transparent),
-        linear-gradient(115deg, #15265255, #120d2540 50%, #02091988),
-        linear-gradient(transparent 50%, #080d21aa);
-    }
-
     .editorial-layout {
       padding: calc(var(--header-height) + var(--space-section-sm)) var(--space-page-x) var(--space-section-md);
       gap: var(--space-stack-md);

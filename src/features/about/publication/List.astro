@@ -269,9 +269,13 @@ const { publications, highlightAuthor } = Astro.props;
 <script>
   // Wire up expand/collapse toggles for abstracts and videos.
   import {
+    destroyPublicationInteractions,
     initPublicationLinkCue,
     initPublicationPanelToggles,
   } from '~/core/runtime/publication-toggles';
-  initPublicationPanelToggles();
-  initPublicationLinkCue();
+  document.addEventListener('astro:page-load', () => {
+    initPublicationPanelToggles();
+    initPublicationLinkCue();
+  });
+  document.addEventListener('astro:before-swap', destroyPublicationInteractions);
 </script>

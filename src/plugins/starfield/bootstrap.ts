@@ -1,6 +1,8 @@
 import type { StarfieldEffectConfig } from './types';
 import { initStarfieldCore } from './runtime';
 
+const initializedCanvases = new WeakSet<HTMLCanvasElement>();
+
 export function hideCanvases(backgroundCanvas: HTMLCanvasElement, starsCanvas: HTMLCanvasElement): void {
   backgroundCanvas.style.display = 'none';
   starsCanvas.style.display = 'none';
@@ -10,8 +12,8 @@ export function hideCanvases(backgroundCanvas: HTMLCanvasElement, starsCanvas: H
  * Initializes the starfield canvas animation if enabled and motion is not reduced.
  *
  * Returns a teardown handle for hosts with remount/unmount lifecycles.
- * The current MPA layout intentionally does not retain it — the effect
- * lives for the full page lifetime and is cleaned up by navigation.
+ * The shared layout persists these canvases across ClientRouter swaps, so the
+ * effect lives for the full document lifetime without route-level teardown.
  *
  * Throws descriptive Errors on the early-skip paths so the caller can decide how
  * to degrade (e.g. hide canvases, mark the DOM, log). Callers must wrap this
@@ -41,12 +43,14 @@ export function initStarfield(
   return initStarfieldCore(backgroundCanvas, starsCanvas, config, ctxBg, ctxSt);
 }
 
-/** Enhances the current document without owning backgrounds or persistent state. */
+/** Enhances each shared canvas once, including when a scheduled call overlaps a route swap. */
 export function initStarfieldFromDocument(): void {
   const initialize = (): void => {
     const backgroundCanvas = document.querySelector<HTMLCanvasElement>('.site-stars-background');
     const starsCanvas = document.querySelector<HTMLCanvasElement>('.site-stars');
     if (!backgroundCanvas || !starsCanvas) return;
+    if (initializedCanvases.has(starsCanvas)) return;
+    initializedCanvases.add(starsCanvas);
 
     try {
       const serializedConfig = starsCanvas.dataset.starfield;

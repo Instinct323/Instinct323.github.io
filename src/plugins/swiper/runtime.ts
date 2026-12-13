@@ -184,6 +184,14 @@ export function initFeaturedMediaCarousels(): void {
   });
 }
 
+/** Releases Swiper's document listeners and observers before a page swap. */
+export function destroyFeaturedMediaCarousel(root: SwiperRoot): void {
+  root.swiperApi?.destroy(true, true);
+  delete root.swiperApi;
+  delete root.dataset[SWIPER_INIT_FLAG];
+  root.classList.remove('swiper--initialized', 'swiper--interacted');
+}
+
 /**
  * Registers a single global media-query listener that updates all existing carousel
  * instances when the user's motion preference changes. One listener avoids O(n)

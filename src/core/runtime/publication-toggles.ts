@@ -8,6 +8,16 @@
  * Only one panel per `.publication-item` may be expanded at a time.
  */
 
+let toggleController: AbortController | undefined;
+let cleanupLinkCue: (() => void) | undefined;
+
+export function destroyPublicationInteractions(): void {
+  toggleController?.abort();
+  toggleController = undefined;
+  cleanupLinkCue?.();
+  cleanupLinkCue = undefined;
+}
+
 function setPanelState(toggle: Element, panel: HTMLElement, expanded: boolean): void {
   if (expanded) {
     panel.removeAttribute('hidden');
@@ -25,10 +35,10 @@ function setPanelState(toggle: Element, panel: HTMLElement, expanded: boolean): 
 
 /** Initializes all panel toggles, enforcing one-open-per-item. */
 export function initPublicationPanelToggles(): void {
+  toggleController?.abort();
+  toggleController = new AbortController();
+  const { signal } = toggleController;
   document.querySelectorAll('[data-panel-toggle]').forEach((toggle) => {
-    if (toggle.hasAttribute('data-toggle-initialized')) return;
-    toggle.setAttribute('data-toggle-initialized', '');
-
     toggle.addEventListener('click', () => {
       const targetId = toggle.getAttribute('data-target');
       if (!targetId) {
@@ -58,16 +68,20 @@ export function initPublicationPanelToggles(): void {
       }
 
       setPanelState(toggle, panel, expand);
-    });
+    }, { signal });
   });
 }
 
 /** Highlights the sticky alphaXiv link when publications are nearby or hovered. */
 export function initPublicationLinkCue(): void {
+  cleanupLinkCue?.();
+  cleanupLinkCue = undefined;
   const publications = document.querySelector<HTMLElement>('.publication-section');
   const links = document.querySelector<HTMLElement>('.links-section');
   if (!publications || !links) return;
 
+  const controller = new AbortController();
+  const { signal } = controller;
   let mousePosition: { x: number; y: number } | null = null;
   const update = (): void => {
     const bounds = publications.getBoundingClientRect();
@@ -89,22 +103,27 @@ export function initPublicationLinkCue(): void {
     });
   };
 
-  window.addEventListener('scroll', scheduleUpdate, { passive: true });
-  window.addEventListener('resize', scheduleUpdate);
+  window.addEventListener('scroll', scheduleUpdate, { passive: true, signal });
+  window.addEventListener('resize', scheduleUpdate, { signal });
   publications.addEventListener('pointerenter', (event) => {
     if (event.pointerType !== 'mouse') return;
     mousePosition = { x: event.clientX, y: event.clientY };
     update();
-  });
+  }, { signal });
   publications.addEventListener('pointermove', (event) => {
     if (event.pointerType !== 'mouse') return;
     mousePosition = { x: event.clientX, y: event.clientY };
     scheduleUpdate();
-  });
+  }, { signal });
   publications.addEventListener('pointerleave', () => {
     mousePosition = null;
     update();
-  });
+  }, { signal });
+  cleanupLinkCue = () => {
+    controller.abort();
+    cancelAnimationFrame(frame);
+    links.removeAttribute('data-publication-cue');
+  };
   update();
 }
 

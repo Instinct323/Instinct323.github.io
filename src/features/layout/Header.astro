@@ -7,7 +7,7 @@ const primaryNavigation = buildPrimaryNavModel(siteConfig.navigation);
 ---
 
 <header class="is-sticky" data-testid="primary-header" data-sticky="true">
-  <nav class="header-nav" aria-label={primaryNavigation.ariaLabel}>
+  <nav class="header-nav" data-primary-nav aria-label={primaryNavigation.ariaLabel}>
     {primaryNavigation.items.map(({ href, label, testId }) => {
       const isCurrentPage = currentRoutePath === href;
       const isActive = isCurrentPage || (href !== '/' && currentRoutePath.startsWith(`${href}/`));

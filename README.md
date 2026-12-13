@@ -32,6 +32,7 @@ bun run preview
 2. Hard-refresh Home/Photography; scroll to unloaded images. Check image previews, the existing SVG loader, and blurred backgrounds before full images appear.
 3. Click different Blog articles; navigation exceeding **150 ms** shows the top loading bar.
 4. Restore **No throttling**; uncheck **Disable cache**. Never add temporary project delays.
+5. Start music, visit About, Photography and Blog, then return Home using links and browser history. Check that playback advances without interruption, the background and navigation stay visible, and the carousel and publication toggles still respond on return.
 
 ## Project Layout
 
@@ -55,18 +56,21 @@ bun run preview
 - Put attachments in `assets/` beside articles or `content/about/introduction.md`; use relative links, e.g. `![Figure](assets/figure.png)`. Only referenced attachments publish under `/markdown-assets/`, preserving queries/fragments. Cross-post `README.md` links resolve to article URLs.
 - Markdown, private JSON/JSONC are build-time only. `content/pub-root/` (Astro's `publicDir`) publishes unchanged, including intentionally public JSON. Public files must not collide with generated pages, attachments, music or sitemap routes.
 
-## Blog Routes
+## Navigation and Blog Routes
 
 - `/blog/` opens the first article. `content/blog/{slug}/README.md` produces `/blog/{slug}/`, preserving case. The article list sits beside text on desktop, above it on mobile.
-- Blog `ClientRouter` fetches article HTML, preserving player/background/starfield; loading feedback appears only after 150 ms. Leaving Blog or missing router uses native links. Articles remain readable without JavaScript. Hash article selection and the blog JSON API are removed.
+- The shared Astro `ClientRouter` replaces only `[data-page-outlet]` on site navigation. The header, footer, background, starfield and music player stay in place. The destination HTML supplies head metadata, shell styles and active navigation state. Only navigation between Blog pages shows the loading bar, after 150 ms.
+- Put route-specific markup and scripts inside the layout slot, not after `</Layout>`. Initialize page interactions on `astro:page-load` and release page resources on `astro:before-swap`. Keep shared controls outside the outlet.
+- Native links still work without JavaScript. Full document loads, including reloads and native fallbacks, cannot guarantee uninterrupted playback. Hash article selection and the blog JSON API are removed.
 
 ## Progressive Interaction
 
 - **Images:** native HTML with intrinsic dimensions, not mounted templates. Shared Sharp generates source-derived inline 24px image/32px background previews; the SVG loading animation remains. Home/Photography reveal on viewport entry, limiting offscreen downloads independently of carousel/loaders. Without scripts or an observer, native lazy loading applies. `image.lazyLoad.rootMargin` is unused.
 - **Home:** the title and carousel enter in sequence on the first direct visit per tab. Same-site returns, reduced motion and script-free visits show the content immediately.
+- **Shared shell:** keep the background in the same view-transition snapshot as the translucent header. Giving the background its own snapshot changes what the header can blur. Home shading belongs to the persistent page stage below the header; reduced motion skips its transition.
 - **Carousel:** retains Swiper prewarm/reduced-motion. The active slide reuses its inline preview for ambient light without fetching another image. Before initialization/without JavaScript: native horizontal scrolling, per-image fragment links, hidden inactive controls. If a fallback link is focused during initialization, move focus to the named viewport before hiding links.
 - **Shared controls:** publication panels load only on About. Preserve starfield/native record button; playback restoration is source-scoped and never autoplays.
-- **Backgrounds:** files/output settings unchanged. On initial entry, the 30px blurred preview remains until the low-priority full image decodes, then the full image fades in over 800 ms. Same-origin navigation and history traversal show the full background directly without replaying the fade. Failures retain previews; reduced motion skips fading; without JavaScript, show full backgrounds. URLs are defined once in HTML/CSS, never restored from session storage.
+- **Backgrounds:** files/output settings unchanged. On initial entry, the 30px blurred preview remains until the low-priority full image decodes, then the full image fades in over 800 ms. Client navigation retains the live background, including any decode in progress. Same-origin document loads and history traversal skip the entrance fade. Failures retain previews; reduced motion skips fading; without JavaScript, show full backgrounds. URLs are defined once in HTML/CSS, never restored from session storage.
 
 ## References
 

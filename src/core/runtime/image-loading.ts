@@ -1,13 +1,15 @@
 /** Self-contained so the inline bootstrap can reveal images without any module. */
-export function initImageLoading(root: ParentNode): void {
+export function initImageLoading(root: ParentNode): () => void {
+  const cleanups: (() => void)[] = [];
   root.querySelectorAll<HTMLElement>('[data-image-frame]').forEach((frame) => {
     const image = frame.querySelector('img');
     const placeholder = frame.querySelector<HTMLElement>('[data-image-placeholder]');
     if (!image || !placeholder || frame.dataset.imageState) return;
 
     let decoding = false;
+    let disposed = false;
     const settle = (state: 'loaded' | 'error'): void => {
-      if (frame.dataset.imageState !== 'loading') return;
+      if (disposed || frame.dataset.imageState !== 'loading') return;
       frame.dataset.imageState = state;
       placeholder.hidden = true;
       image.removeEventListener('load', loaded);
@@ -23,12 +25,19 @@ export function initImageLoading(root: ParentNode): void {
     placeholder.hidden = false;
     image.addEventListener('load', loaded);
     image.addEventListener('error', failed);
+    cleanups.push(() => {
+      disposed = true;
+      image.removeEventListener('load', loaded);
+      image.removeEventListener('error', failed);
+      if (frame.dataset.imageState === 'loading') delete frame.dataset.imageState;
+    });
 
     if (image.complete) {
       if (image.naturalWidth > 0) loaded();
       else failed();
     }
   });
+  return () => cleanups.forEach((cleanup) => cleanup());
 }
 
 /**
@@ -37,6 +46,7 @@ export function initImageLoading(root: ParentNode): void {
  */
 export const imageViewportBootstrap = `(() => {
   const initialize = ${initImageLoading.toString()};
+  let cleanupImages;
   const observer = typeof IntersectionObserver === 'function'
     ? new IntersectionObserver((entries) => {
       for (const entry of entries) {
@@ -47,11 +57,17 @@ export const imageViewportBootstrap = `(() => {
     })
     : null;
   const start = () => {
-    initialize(document);
+    cleanupImages = initialize(document);
     if (observer) {
       document.querySelectorAll('[data-image-frame]').forEach((frame) => observer.observe(frame));
     }
   };
+  document.addEventListener('astro:before-swap', () => {
+    cleanupImages?.();
+    cleanupImages = undefined;
+    observer?.disconnect();
+    document.documentElement.removeAttribute('data-image-viewport');
+  }, { once: true });
   if (observer) document.documentElement.setAttribute('data-image-viewport', '');
   if (document.readyState === 'loading') {
     document.addEventListener('readystatechange', start, { once: true });

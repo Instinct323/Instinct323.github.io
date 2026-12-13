@@ -9,7 +9,11 @@ interface Props {
 const { music } = Astro.props;
 ---
 
-<div class="record-control" data-record-control data-testid="record-control" transition:persist="record-control">
+<div
+  class="record-control"
+  data-record-control
+  data-testid="record-control"
+>
   <audio data-record-audio data-testid="record-control-audio" preload="metadata" aria-label="Music track">
     <source src={music.publicPath} type={music.mimeType} />
   </audio>

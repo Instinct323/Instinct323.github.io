@@ -15,9 +15,12 @@ const CAROUSEL_PREWARM_TIMEOUT = 1200;
  *    when none of the above fire first; starts when the carousel is near
  *    the viewport so off-screen carousels do not consume resources.
  */
-export function initCarouselWithPrewarm(carouselRoot: HTMLElement): void {
+export function initCarouselWithPrewarm(carouselRoot: HTMLElement): () => void {
   let initPromise: Promise<void> | null = null;
   let carouselModulePromise: Promise<typeof import('./runtime')> | null = null;
+  let disposed = false;
+  let runtime: typeof import('./runtime') | null = null;
+  let observer: IntersectionObserver | null = null;
 
   const prewarmCarouselModule = () => {
     if (!carouselModulePromise) {
@@ -31,6 +34,8 @@ export function initCarouselWithPrewarm(carouselRoot: HTMLElement): void {
     if (!initPromise) {
       initPromise = prewarmCarouselModule()
         .then((mod) => {
+          if (disposed || !carouselRoot.isConnected) return;
+          runtime = mod;
           try {
             mod.registerFeaturedMediaCarouselReducedMotion();
             mod.initFeaturedMediaCarousels();
@@ -47,6 +52,7 @@ export function initCarouselWithPrewarm(carouselRoot: HTMLElement): void {
   };
 
   runWhenIdle(() => {
+    if (disposed) return;
     void prewarmCarouselModule().catch((error) => {
       console.error('[carousel] Idle prewarm failed:', error);
     });
@@ -77,12 +83,12 @@ export function initCarouselWithPrewarm(carouselRoot: HTMLElement): void {
   carouselRoot.addEventListener('focusin', eagerLoad, { once: true });
 
   if ('IntersectionObserver' in window) {
-    const observer = new IntersectionObserver((entries) => {
+    observer = new IntersectionObserver((entries) => {
       if (!entries.some((entry) => entry.isIntersecting)) {
         return;
       }
 
-      observer.disconnect();
+      observer?.disconnect();
 
       void initCarousel();
     }, { rootMargin: '100px 0px' });
@@ -91,4 +97,13 @@ export function initCarouselWithPrewarm(carouselRoot: HTMLElement): void {
   } else {
     void initCarousel();
   }
+
+  return () => {
+    disposed = true;
+    observer?.disconnect();
+    cleanup();
+    carouselRoot.removeEventListener('pointermove', prewarmOnIntent);
+    carouselRoot.removeEventListener('touchstart', prewarmOnIntent);
+    runtime?.destroyFeaturedMediaCarousel(carouselRoot);
+  };
 }

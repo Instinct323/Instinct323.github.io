@@ -1,5 +1,6 @@
 html {
   background: var(--page-canvas);
+  scrollbar-gutter: stable;
 }
 
 body {
@@ -7,7 +8,7 @@ body {
   min-height: 100vh;
   margin: 0;
   color: var(--text-body);
-  background: var(--shell-elevated-canvas);
+  background: var(--page-canvas);
   isolation: isolate;
 }
 
@@ -21,17 +22,15 @@ img {
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: var(--shell-elevated-canvas);
+  background: var(--page-canvas);
   overflow: hidden;
-  will-change: transform;
-  transform: translateZ(0);
 }
 
 .site-background {
   position: absolute;
   inset: 0;
   z-index: 0;
-  background-color: var(--shell-elevated-canvas);
+  background-color: var(--page-canvas);
   opacity: var(--page-bg-opacity);
   overflow: hidden;
 }
@@ -97,18 +96,45 @@ img {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .site-background-variant::after {
-    transition: none;
-  }
-}
-
 .site-shell {
   position: relative;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
   color: var(--text-body);
+}
+
+/* Keep the route outlet growing without creating a new scrolling container. */
+.page-stage,
+.page-stage > [data-page-outlet] {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.page-stage {
+  position: relative;
+}
+
+/* Body isolation places this above the background, below the page content.
+   The stage excludes the header and footer and stays alive between routes. */
+.page-stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 37% 31% at 50% 26%, #070e24ec, transparent),
+    linear-gradient(115deg, #15265255, #120d2540 50%, #02091988),
+    linear-gradient(transparent 50%, #080d21aa);
+  opacity: 0;
+  transition: opacity var(--motion-duration-lg) var(--motion-ease-smooth);
+}
+
+.site-shell[data-shell='home'] > .page-stage::before {
+  opacity: 1;
 }
 
 .layout-content-container {
@@ -170,11 +196,25 @@ img {
 }
 
 @media (max-width: 767px) {
+  .page-stage::before {
+    background:
+      radial-gradient(ellipse 75% 30% at 50% 24%, #070e24ec, transparent),
+      linear-gradient(115deg, #15265255, #120d2540 50%, #02091988),
+      linear-gradient(transparent 50%, #080d21aa);
+  }
+
   .page-container {
     padding: var(--space-stack-lg) 0;
   }
 
   .card {
     padding: var(--card-padding-mobile);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-background-variant::after,
+  .page-stage::before {
+    transition: none;
   }
 }

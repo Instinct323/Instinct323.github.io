@@ -7,6 +7,7 @@ import matter from 'gray-matter';
 import MarkdownIt from 'markdown-it';
 import { katex } from '@mdit/plugin-katex';
 import { parse as parseJsonc } from 'jsonc-parser';
+import { JSDOM } from 'jsdom';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SITE_DIR = path.resolve(__dirname, '..');
@@ -195,19 +196,57 @@ function assertCarouselHooks(homeHtml) {
   assertHasTestId(homeHtml, 'carousel-viewport');
 }
 
-function assertPrimaryNavOrder(routeHtml, route, cfg) {
+function assertPrimaryNavigation(routeHtml, route, cfg) {
   const navOrder = cfg.navigation.order;
   const expectedNavItems = navOrder.map((key) => ({ key, href: NAV_HREFS[key] }));
 
   let prevIndex = -1;
   for (const item of expectedNavItems) {
-    const navPattern = new RegExp(`<a\\b[^>]*href=(['"])${escapeRegExp(item.href)}\\1[^>]*data-testid=(['"])nav-${item.key}\\2`, 'i');
+    const navPattern = new RegExp(`<a\\b[^>]*data-testid=(['"])nav-${item.key}\\1[^>]*>`, 'i');
     const navMatch = routeHtml.match(navPattern);
     assert.ok(navMatch, `Route ${route} is missing primary nav item nav-${item.key}`);
+    const attrs = getStartTagAttrsByTestId(routeHtml, `nav-${item.key}`);
+    const isCurrentPage = route === item.href;
+    const isActive = isCurrentPage || (item.href !== '/' && route.startsWith(item.href));
+    assert.equal(getAttribute(attrs, 'href'), item.href, `Route ${route} nav-${item.key} destination`);
+    assert.equal(getAttribute(attrs, 'data-active'), String(isActive), `Route ${route} nav-${item.key} active state`);
+    assert.equal(getAttribute(attrs, 'class')?.split(/\s+/).includes('is-active') ?? false, isActive, `Route ${route} nav-${item.key} active class`);
+    assert.equal(getAttribute(attrs, 'aria-current'), isCurrentPage ? 'page' : null, `Route ${route} nav-${item.key} current page semantics`);
 
     const currentIndex = routeHtml.indexOf(navMatch[0]);
     assert.ok(currentIndex > prevIndex, `Route ${route} primary nav order should keep ${item.key} after previous link`);
     prevIndex = currentIndex;
+  }
+}
+
+function assertSharedShellOutput(routeHtml, route) {
+  const document = JSDOM.fragment(routeHtml);
+  for (const [name, content] of [
+    ['astro-view-transitions-enabled', 'true'],
+    ['astro-view-transitions-fallback', 'swap'],
+  ]) {
+    const metas = document.querySelectorAll(`meta[name="${name}"]`);
+    assert.equal(metas.length, 1, `Route ${route} needs one ${name} marker`);
+    assert.equal(metas[0].getAttribute('content'), content, `Route ${route} router ${name}`);
+  }
+
+  const outlets = document.querySelectorAll('[data-page-outlet]');
+  assert.equal(outlets.length, 1, `Route ${route} needs exactly one page outlet`);
+  const outlet = outlets[0];
+  const shell = document.querySelector('main.site-shell');
+  assert.ok(shell?.contains(outlet), `Route ${route} outlet must be inside the main shell`);
+
+  const header = shell.querySelector('[data-testid="primary-header"]');
+  const footer = shell.querySelector('footer');
+  assert.ok(header && !outlet.contains(header), `Route ${route} header must stay outside the outlet`);
+  assert.ok(footer && !outlet.contains(footer), `Route ${route} footer must stay outside the outlet`);
+  assert.ok(header.compareDocumentPosition(outlet) & outlet.DOCUMENT_POSITION_FOLLOWING, `Route ${route} outlet must follow the header`);
+  assert.ok(outlet.compareDocumentPosition(footer) & outlet.DOCUMENT_POSITION_FOLLOWING, `Route ${route} outlet must precede the footer`);
+
+  for (const selector of ['.site-frame', '[data-testid="record-control"]']) {
+    const elements = document.querySelectorAll(selector);
+    assert.equal(elements.length, 1, `Route ${route} needs one ${selector}`);
+    assert.ok(!outlet.contains(elements[0]), `Route ${route} ${selector} must stay outside the outlet`);
   }
 }
 
@@ -301,7 +340,6 @@ function assertBlogPageCompleteness(blogHtml) {
     assert.doesNotMatch(html, /file:\/\/|__BLOG_META__|\/blog-data\//);
   }
   assertPostList(blogHtml, links[0]);
-  assert.equal(getAttribute(getStartTagAttrsByTestId(blogHtml, 'nav-blog'), 'aria-current'), 'page');
   assert.deepEqual(
     readdirSync(path.join(DIST_DIR, 'blog')).filter((name) => statSync(path.join(DIST_DIR, 'blog', name)).isDirectory()).sort(),
     slugs,
@@ -337,11 +375,9 @@ function assertBlogPageCompleteness(blogHtml) {
     const canonical = getAttribute(canonicals[0][1], 'href');
     assert.equal(canonical, new URL(route, cfg.metadata.siteUrl).href);
     assert.ok(sitemap.includes(`<loc>${canonical}</loc>`), `${route} missing from sitemap`);
-    assertPrimaryNavOrder(html, route, cfg);
+    assertPrimaryNavigation(html, route, cfg);
+    assertSharedShellOutput(html, route);
     assertRecordControlOutput(html, route, music);
-    const blogNav = getStartTagAttrsByTestId(html, 'nav-blog');
-    assert.equal(getAttribute(blogNav, 'data-active'), 'true');
-    assert.equal(getAttribute(blogNav, 'aria-current'), null);
     assertShellStyleOutput(html, route, 'default');
     assertNativeMediaOutput(html, route, cfg);
   }
@@ -399,7 +435,8 @@ function main() {
   const photographyHtml = htmlByRoute['/photography/'];
   for (const [route, routeHtml] of Object.entries(htmlByRoute)) {
     readStylesheetBundles(routeHtml, route);
-    assertPrimaryNavOrder(routeHtml, route, cfg);
+    assertPrimaryNavigation(routeHtml, route, cfg);
+    assertSharedShellOutput(routeHtml, route);
     assertRecordControlOutput(routeHtml, route, music);
     assertNativeMediaOutput(routeHtml, route, cfg);
   }

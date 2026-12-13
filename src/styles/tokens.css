@@ -40,7 +40,6 @@
   --shell-elevated-surface-bg: rgba(248, 250, 252, 0.78);
   --shell-elevated-card-bg: rgba(255, 255, 255, 0.9);
   --shell-elevated-surface-border: rgba(203, 213, 225, 0.42);
-  --shell-elevated-canvas: #e6edf5;
   --shell-home-text-strong: #102a43;
   --shell-home-text-body: #243b53;
   --shell-home-text-muted: #486581;
@@ -66,7 +65,7 @@
   --link-accent-bg-hover: rgba(43, 81, 182, 0.15);
 
   /* Surfaces */
-  --page-canvas: #edf2f7;
+  --page-canvas: #080d21;
 
   /* Glass surfaces */
   --glass-bg: rgba(255, 255, 255, 0.45);

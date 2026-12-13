@@ -137,6 +137,7 @@ const nextIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"
 )}
 
 {hasSlides && <script>
-  import { initFeaturedMediaCarousel } from './carousel-init';
-  initFeaturedMediaCarousel();
+  import { destroyFeaturedMediaCarousel, initFeaturedMediaCarousel } from './carousel-init';
+  document.addEventListener('astro:page-load', initFeaturedMediaCarousel);
+  document.addEventListener('astro:before-swap', destroyFeaturedMediaCarousel);
 </script>}
