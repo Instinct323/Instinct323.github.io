@@ -1,12 +1,11 @@
 ---
 // GalleryImage.astro - Individual image card component
-// Image strategy: keep astro:assets <Image> for gallery cards to use build-time transforms and responsive variants.
+// Photo keeps Astro image transforms and the gallery's source-sized fallback.
 
-import { Image } from 'astro:assets';
-import DeferredImage from '~/features/common/DeferredImage.astro';
+import Photo from '~/components/Photo.astro';
+import ImageFrame from '~/components/ImageFrame.astro';
 
 import type { MediaImage } from '~/core/media/types';
-import { resolveControlImageLoading } from '~/features/site/load';
 
 interface Props {
   image: MediaImage;
@@ -18,33 +17,24 @@ const {
   placeholderEffectName,
 } = Astro.props;
 const aspectRatio = `${image.width} / ${image.height}`;
-const deferredImageLoading = resolveControlImageLoading('deferred');
 ---
 
 <article data-testid="gallery-image" class="image-card">
   <div
-    class="image-wrapper image-deferred-frame"
+    class="image-wrapper"
     style={`--aspect-ratio: ${aspectRatio};`}
     data-aspect-ratio={aspectRatio}
   >
-    <DeferredImage
-      group="photography-gallery-image"
+    <ImageFrame
       placeholderEffectName={placeholderEffectName}
     >
-      <Image
-        src={image.src}
-        alt={image.alt}
-        width={image.width}
-        height={image.height}
-        widths={image.responsive.widths}
-        sizes={image.responsive.sizes}
-        format={image.responsive.format}
-        quality={image.responsive.quality}
-        loading={deferredImageLoading.loading}
-        decoding={deferredImageLoading.decoding}
-        fetchpriority={deferredImageLoading.fetchPriority}
+      <Photo
+        image={image}
+        loading="lazy"
+        decoding="async"
+        fetchpriority="auto"
       />
-    </DeferredImage>
+    </ImageFrame>
   </div>
   {image.caption && <p class="caption">{image.caption}</p>}
 </article>

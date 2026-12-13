@@ -1,9 +1,5 @@
-import type { Publication } from '~/features/about/publication/types';
-
-/**
- * Publication modules glob for about/publication JSON files
- */
-export const PUBLICATION_MODULES = import.meta.glob<{ default: Publication }>(
+// The publication loader validates each JSON value before use.
+export const PUBLICATION_MODULES = import.meta.glob<unknown>(
   '../../../../content/about/publication/*.json',
-  { eager: true }
+  { eager: true, import: 'default' }
 );

@@ -1,12 +1,12 @@
 import { ABOUT_AVATAR_SIZES } from '~/core/content/paths';
-import { createGridSizesString, MOBILE_BREAKPOINT } from '~/core/media/sizing';
-import { computeGalleryWidthsFromGrid } from '~/core/media/sizing';
 import {
+  computeGalleryWidthsFromGrid,
+  createGridSizesString,
   IMAGE_MEDIUM_WIDTHS_KEY,
+  MOBILE_BREAKPOINT,
   selectCandidateWidthsByPolicy,
 } from '~/core/media/sizing';
-import type { MediaConfig } from '~/features/site/types';
-import type { ContentImageOptions } from '~/core/media/types';
+import type { ContentImageOptions, SurfaceConfig } from '~/core/media/types';
 
 export const ABOUT_AVATAR_SIZES_STRING = `(max-width: ${MOBILE_BREAKPOINT}px) ${ABOUT_AVATAR_SIZES[0]}px, ${ABOUT_AVATAR_SIZES[1]}px`;
 const ABOUT_AVATAR_INFERRED_WIDTHS = [...ABOUT_AVATAR_SIZES];
@@ -20,7 +20,7 @@ export interface SurfaceSizingProfile {
 
 /** Chooses between the about-page avatar profile and the photography gallery profile based on the surface name. */
 export function resolveMediumSurfaceProfile(
-  mediaConfig: MediaConfig,
+  mediaConfig: SurfaceConfig,
   surface: string,
 ): SurfaceSizingProfile {
   if (surface === 'about') {
@@ -38,7 +38,7 @@ export function resolveMediumSurfaceProfile(
 
 /** Assembles responsive image options for a non-homepage surface by combining the surface profile with config-driven width policies. */
 export function buildMediumSurfaceOptions(
-  mediaConfig: MediaConfig,
+  mediaConfig: SurfaceConfig,
   surface: string,
   common: Pick<ContentImageOptions, 'format' | 'quality'>,
 ): ContentImageOptions {
@@ -56,9 +56,9 @@ export function buildMediumSurfaceOptions(
   };
 }
 
-/** Derives responsive image options for a given surface from an already-loaded MediaConfig. */
+/** Derives responsive image options from the grid and image policy. */
 export function computeContentImageOptionsFromConfig(
-  mediaConfig: MediaConfig,
+  mediaConfig: SurfaceConfig,
   surface: string,
   overrides: Partial<ContentImageOptions>,
   homepageWidths?: readonly number[],

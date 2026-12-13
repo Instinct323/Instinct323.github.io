@@ -1,19 +1,23 @@
-import { assertMediaConfigShape } from '~/core/media/config';
-import { resolveFeaturedMediaConfig } from '~/features/home/config-resolver';
-import { resolveSiteImageConfig } from './image-config-resolver';
 import type { MediaConfig, SiteConfig } from './types';
+import { assertImagePolicy } from '../../core/media/config.ts';
+import { assertObject } from '../../core/validation/assert.ts';
 
+export function assertMediaConfigShape(config: unknown): void {
+  const media = assertObject<Partial<MediaConfig>>(config, 'media');
+  if (!media.grid?.columns || !media.image || !media.homepage?.carousel) {
+    throw new Error('Invalid site config: missing media grid/image/carousel settings.');
+  }
+  assertImagePolicy(media.image);
+}
+
+/** Projects the configuration already validated by the shared site entry. */
 export function resolveMediaConfig(config: SiteConfig): MediaConfig {
-  const featuredMedia = resolveFeaturedMediaConfig(config.home.featuredMedia);
-  const mediaConfig: MediaConfig = {
+  return {
     grid: config.photography.grid,
-    image: resolveSiteImageConfig(config.image),
+    image: config.image,
     homepage: {
-      featured: featuredMedia.items,
-      carousel: featuredMedia.carousel,
+      featured: config.home.featuredMedia.items,
+      carousel: config.home.featuredMedia.carousel,
     },
   };
-
-  assertMediaConfigShape(mediaConfig);
-  return mediaConfig;
 }

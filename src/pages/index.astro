@@ -3,22 +3,17 @@ import Layout from '~/features/layout/Layout.astro';
 import EditorialHero from '~/features/home/sections/Hero.astro';
 import FeaturedMediaCarousel from '~/plugins/swiper/FeaturedMediaCarousel.astro';
 import { loadFeaturedSlides } from '~/features/home/featured-slides';
-import { orchestratePageLoad, getPageLoader } from '~/features/site/load';
-import { getDevResponseDelayMs } from '~/core/utils/dev-response-delay';
+import { profile } from '~/data/profile';
+import { siteConfig, mediaConfig } from '~/data/site';
+import { imageViewportBootstrap } from '~/core/runtime/image-loading';
 
-const homeLoad = await orchestratePageLoad({
-  frame: getPageLoader('home').frame,
-  controls: () => loadFeaturedSlides(),
-});
+const homepageConfig = siteConfig.home;
+const featuredSlides = await loadFeaturedSlides(mediaConfig);
+const home = homepageConfig.hero;
 
-const { profile, home, site } = homeLoad.frame;
-const featuredSlides = homeLoad.controls ?? [];
-
-const lazyLoadRuntimePayload = JSON.stringify({ rootMargin: site.image.lazyLoad.rootMargin, mountDelayMs: getDevResponseDelayMs() });
-const placeholderEffectName = site.image.placeholderEffect;
+const placeholderEffectName = mediaConfig.image.placeholderEffect;
 
 const hasSlides = featuredSlides.length > 0;
-const homepageConfig = site.home;
 const layoutCfg = homepageConfig.layout;
 const sections = layoutCfg.sectionOrder;
 ---
@@ -27,6 +22,7 @@ const sections = layoutCfg.sectionOrder;
   shell="home"
   contentWidth={layoutCfg.contentWidth}
 >
+  <script is:inline set:html={imageViewportBootstrap} />
   <section class="home-page">
     <div class="background-decor">
       <div class="blob blob-1"></div>
@@ -55,7 +51,6 @@ const sections = layoutCfg.sectionOrder;
                 slides={featuredSlides}
                 settings={homepageConfig.featuredMedia.carousel}
                 placeholderEffectName={placeholderEffectName}
-                lazyLoadRuntimePayload={lazyLoadRuntimePayload}
               />
             </div>
           );

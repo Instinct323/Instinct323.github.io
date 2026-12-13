@@ -1,5 +1,4 @@
-import { assertPositiveInteger, parseNumericMatch, assertPositiveIntegerArray, assertPositiveScale } from '~/core/validation/assert';
-import type { MediaConfig } from '~/features/site/types';
+import { assertPositiveInteger, parseNumericMatch, assertPositiveIntegerArray, assertPositiveScale } from '../validation/assert.ts';
 
 export const MOBILE_BREAKPOINT = 767;
 export const RESPONSIVE_VIEWPORT_WIDTHS = {
@@ -95,18 +94,19 @@ export function assertStrictlyIncreasingPositiveWidths(widths: unknown, key: str
 
   let previous = 0;
 
-  return validated.map((width) => {
+  validated.forEach((width) => {
     if (width <= previous) {
       throw new Error(`Invalid ${key}: expected a strictly increasing list of positive numbers.`);
     }
 
     previous = width;
-    return width;
   });
+
+  return validated;
 }
 
 function normalizeInferredWidths(inferredWidths: number[], key: string): number[] {
-  return assertStrictlyIncreasingPositiveWidths(
+  return assertPositiveIntegerArray(
     Array.from(new Set(inferredWidths)).sort((a, b) => a - b),
     `${key}.inferredWidths`,
   );
@@ -251,6 +251,6 @@ export function computeCarouselInferredWidths(slideWidth: ResponsiveSlideWidthPe
  * Used by `surface.ts` to produce the `inferredWidths` consumed by
  * `selectCandidateWidthsByPolicy` for non-homepage surfaces (photography gallery).
  */
-export function computeGalleryWidthsFromGrid(grid: MediaConfig['grid']): number[] {
+export function computeGalleryWidthsFromGrid(grid: GridDefinition): number[] {
   return computeGridCellWidths(grid, RESPONSIVE_VIEWPORT_WIDTHS);
 }

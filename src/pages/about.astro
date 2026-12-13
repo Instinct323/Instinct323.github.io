@@ -5,20 +5,21 @@ import ContentSection from '~/features/about/Content.astro';
 import LinksSection from '~/features/about/Links.astro';
 import ProfileCard from '~/features/about/profile/Card.astro';
 import PublicationsSection from '~/features/about/publication/List.astro';
-import { orchestratePageLoad, getPageLoader } from '~/features/site/load';
+import { profile } from '~/data/profile';
+import { mediaConfig } from '~/data/site';
+import introductionRaw from '/content/about/introduction.md?raw';
+import { renderIntroduction } from '~/data/markdown';
+import { loadPublications } from '~/features/about/publication/loader';
+import { loadContentImageResolved } from '~/core/media/image';
+import { computeContentImageOptionsFromConfig } from '~/core/media/surface';
+import { AVATAR_RELATIVE_PATH } from '~/core/content/paths';
 
-const aboutLoader = getPageLoader('about');
-
-const aboutLoad = await orchestratePageLoad({
-  frame: aboutLoader.frame,
-  controls: aboutLoader.controls,
-});
-
-const { introductionHtml, profile, publications } = aboutLoad.frame;
-const avatarImage = aboutLoad.controls;
-if (!avatarImage) {
-  throw new Error('About page controls unexpectedly returned null');
-}
+const introductionHtml = renderIntroduction(introductionRaw).html;
+const publications = loadPublications(profile.name);
+const avatarImage = loadContentImageResolved(
+  AVATAR_RELATIVE_PATH,
+  computeContentImageOptionsFromConfig(mediaConfig, 'about', { alt: profile.name }),
+);
 const profileName = profile.name;
 ---
 

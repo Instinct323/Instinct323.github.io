@@ -10,7 +10,7 @@ import {
   LAYOUT_DESKTOP_HEIGHT,
   LAYOUT_MOBILE_HEIGHT,
 } from '~/core/utils/layout';
-import type { MediaConfig } from '~/features/site/types';
+import type { SiteImageConfig } from '~/features/site/image-config';
 
 type BackgroundVariantKey = 'mobile' | 'desktop';
 
@@ -24,20 +24,10 @@ export interface LayoutBackgroundData {
   backgroundDesktop: Awaited<ReturnType<typeof getImage>>;
 }
 
-interface LayoutBackgroundFrame {
-  mediaConfig: MediaConfig;
-}
-
-export async function loadLayoutBackgrounds({
-  frame,
-}: {
-  frame: LayoutBackgroundFrame;
-}): Promise<LayoutBackgroundData> {
-  const { mediaConfig } = frame;
-
-  const backgroundQuality = mediaConfig.image.quality;
-  const backgroundWidths = mediaConfig.image.widths.high;
-  const backgroundDprScale = mediaConfig.image.dprScale.medium;
+export async function loadLayoutBackgrounds(image: SiteImageConfig): Promise<LayoutBackgroundData> {
+  const backgroundQuality = image.quality;
+  const backgroundWidths = image.widths.high;
+  const backgroundDprScale = image.dprScale.medium;
 
   async function loadVariant(variant: BackgroundVariantInput) {
     const aspectRatio = variant.source.width / variant.source.height;

@@ -32,19 +32,12 @@ export interface ShellsConfig {
   photography: ShellTokenConfig;
 }
 
-export interface DeferredMountConfig {
-  containerSelector: string;
-  configDataKey: string;
-  mountGroup: string;
-  errorContext: string;
-}
-
 export interface SiteConfig {
   metadata: SiteMetadata;
   navigation: SiteNavigation;
   music: string;
   home: HomePageConfig;
-  image: Omit<SiteImageConfig, 'placeholderEffect'> & { placeholderEffect: string };
+  image: SiteImageConfig;
   photography: PhotographyPageConfig;
   effects: SiteEffectsConfig;
 }

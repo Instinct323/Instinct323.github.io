@@ -1,0 +1,42 @@
+---
+import ImageLoadingEffect from '~/features/common/ImageLoadingEffect.astro';
+
+interface Props {
+  placeholderEffectName: string;
+}
+
+const { placeholderEffectName } = Astro.props;
+---
+
+<div class="image-loading-frame" data-image-frame>
+  <div class="image-lazy-placeholder" data-image-placeholder hidden aria-hidden="true">
+    <ImageLoadingEffect effectName={placeholderEffectName} />
+  </div>
+  <slot />
+</div>
+
+<style>
+  .image-loading-frame {
+    position: relative;
+    width: 100%;
+    height: 100%;
+  }
+
+  .image-loading-frame > :global(img) {
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Keep the sized frame in layout and observe it, not the hidden image.
+     Native lazy loading otherwise fetches many screens of gallery/carousel images. */
+  :global(html[data-image-viewport]) .image-loading-frame:not([data-image-visible]) > :global(img[loading="lazy"]) {
+    display: none;
+  }
+
+  .image-lazy-placeholder {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+  }
+</style>

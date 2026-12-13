@@ -40,3 +40,24 @@ export function initStarfield(
 
   return initStarfieldCore(backgroundCanvas, starsCanvas, config, ctxBg, ctxSt);
 }
+
+/** Enhances the current document without owning backgrounds or persistent state. */
+export function initStarfieldFromDocument(): void {
+  const initialize = (): void => {
+    const backgroundCanvas = document.querySelector<HTMLCanvasElement>('.site-stars-background');
+    const starsCanvas = document.querySelector<HTMLCanvasElement>('.site-stars');
+    if (!backgroundCanvas || !starsCanvas) return;
+
+    try {
+      const serializedConfig = starsCanvas.dataset.starfield;
+      if (!serializedConfig) throw new Error('Missing data-starfield payload');
+      initStarfield(backgroundCanvas, starsCanvas, JSON.parse(serializedConfig));
+    } catch (error) {
+      console.error('Failed to initialize starfield:', error);
+      hideCanvases(backgroundCanvas, starsCanvas);
+      document.body.dataset.starfieldError = String(error);
+    }
+  };
+  const schedule = 'requestIdleCallback' in window ? requestIdleCallback : requestAnimationFrame;
+  schedule(initialize);
+}

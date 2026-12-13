@@ -84,9 +84,6 @@
       "medium": 1,
       "high": 3
     },
-    "lazyLoad": {
-      "rootMargin": "100px 0px"
-    },
     // ref: https://codepen.io/AlexWarnes/pen/jXYYKL
     "placeholderEffect": "bars-height-wave"
   },

@@ -1,6 +1,4 @@
 import type { ProfileFact } from '~/core/content/normalize';
-import type { ContentImage } from '~/core/media/types';
-import type { Publication } from './publication/types';
 
 export interface ProfileLink {
   key: string;
@@ -20,9 +18,3 @@ export interface ResolvedProfileData extends ProfileData {
   organization: string;
 }
 
-export interface AboutPageData {
-  profile: ResolvedProfileData;
-  introductionHtml: string;
-  publications: Publication[];
-  avatarImage: ContentImage;
-}

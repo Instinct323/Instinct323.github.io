@@ -4,25 +4,16 @@ import {
   assertObject,
   assertPositiveIntegerArray,
   assertString,
-} from '~/core/validation/assert';
+} from '../../core/validation/assert.ts';
 import {
   IMAGE_LOADING_EFFECT_NAMES,
   type ImageLoadingEffectName,
-} from '~/features/site/image-effects';
+} from './image-effects.ts';
 
 const IMAGE_LOADING_EFFECT_NAME_SET = new Set<string>(IMAGE_LOADING_EFFECT_NAMES);
 
 function isImageLoadingEffectName(value: string): value is ImageLoadingEffectName {
   return IMAGE_LOADING_EFFECT_NAME_SET.has(value);
-}
-
-export function resolveImageLazyLoadConfig(config: unknown): SiteImageConfig['lazyLoad'] {
-  const source = assertObject<Partial<SiteImageConfig['lazyLoad']>>(config, 'image.lazyLoad');
-  const rootMargin = assertString(source.rootMargin, 'image.lazyLoad.rootMargin');
-
-  return {
-    rootMargin,
-  };
 }
 
 export function resolveImagePlaceholderEffectConfig(config: unknown): SiteImageConfig['placeholderEffect'] {
@@ -70,7 +61,6 @@ export function resolveSiteImageConfig(config: unknown): SiteImageConfig {
       medium: mediumScale,
       high: highScale,
     },
-    lazyLoad: resolveImageLazyLoadConfig(source.lazyLoad),
     placeholderEffect: resolveImagePlaceholderEffectConfig(source.placeholderEffect),
   };
 }

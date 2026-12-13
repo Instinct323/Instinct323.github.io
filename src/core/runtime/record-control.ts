@@ -150,17 +150,6 @@ function canPlayConfiguredSource(audio: HTMLAudioElement, source: HTMLSourceElem
   return source.type !== '' && audio.canPlayType(source.type) !== '';
 }
 
-async function playAudio(elements: RecordControlElements): Promise<void> {
-  try {
-    await elements.audio.play();
-  } catch (e) {
-    console.warn('Record control playback failed:', e);
-    setControlState(elements, {
-      statusText: 'Music playback blocked. Try again.',
-    });
-  }
-}
-
 export function initRecordControl(root: ParentNode = document): void {
   const elements = getRecordControlElements(root);
   if (!elements || elements.control.dataset.recordInitialized === 'true') {
@@ -184,10 +173,43 @@ export function initRecordControl(root: ParentNode = document): void {
   });
 
   let lastProgressSaveTime = 0;
+  let loadFailed = false;
+  let playAttempt = 0;
+
+  const saveProgress = () => {
+    if (!loadFailed && audio.readyState >= HTMLMediaElement.HAVE_METADATA) {
+      saveAudioProgress(audio, storageKey);
+    }
+  };
+
+  const reportLoadFailure = () => {
+    loadFailed = true;
+    playAttempt += 1;
+    audio.pause();
+    setControlState(elements, {
+      statusText: 'Music failed to load',
+    });
+  };
 
   button.addEventListener('click', () => {
+    if (loadFailed) {
+      audio.load();
+      loadFailed = false;
+      setControlState(elements, { statusText: 'Music paused' });
+    }
+
     if (audio.paused) {
-      void playAudio(elements);
+      const attempt = ++playAttempt;
+      void audio.play().catch((e: unknown) => {
+        // Reloading aborts the previous, potentially still pending play promise.
+        if (attempt !== playAttempt) {
+          return;
+        }
+        console.warn('Record control playback failed:', e);
+        setControlState(elements, {
+          statusText: 'Music playback blocked. Try again.',
+        });
+      });
       return;
     }
 
@@ -195,11 +217,13 @@ export function initRecordControl(root: ParentNode = document): void {
   });
 
   audio.addEventListener('loadedmetadata', () => restoreAudioProgress(elements, storageKey));
-  if (audio.readyState >= HTMLMediaElement.HAVE_METADATA) {
+  if (audio.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) {
+    reportLoadFailure();
+  } else if (audio.readyState >= HTMLMediaElement.HAVE_METADATA) {
     restoreAudioProgress(elements, storageKey);
   }
 
-  audio.addEventListener('play', () => {
+  audio.addEventListener('playing', () => {
     setControlState(elements, {
       isPlaying: true,
       statusText: 'Music playing',
@@ -208,7 +232,10 @@ export function initRecordControl(root: ParentNode = document): void {
   });
 
   audio.addEventListener('pause', () => {
-    saveAudioProgress(audio, storageKey);
+    if (loadFailed) {
+      return;
+    }
+    saveProgress();
     setControlState(elements, {
       statusText: audio.ended ? 'Music ended' : 'Music paused',
     });
@@ -229,14 +256,11 @@ export function initRecordControl(root: ParentNode = document): void {
     }
 
     lastProgressSaveTime = now;
-    saveAudioProgress(audio, storageKey);
+    saveProgress();
   });
 
-  audio.addEventListener('error', () => {
-    setControlState(elements, {
-      statusText: 'Music failed to load',
-    });
-  });
+  audio.addEventListener('error', reportLoadFailure);
+  source.addEventListener('error', reportLoadFailure);
 
-  window.addEventListener('pagehide', () => saveAudioProgress(audio, storageKey));
+  window.addEventListener('pagehide', saveProgress);
 }

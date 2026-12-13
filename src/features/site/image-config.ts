@@ -1,25 +1,10 @@
 import type { ImageLoadingEffectName } from './image-effects';
+import type { GridDefinition } from '~/core/media/sizing';
+import type { ImagePolicy } from '~/core/media/types';
 
-export interface GridColumns {
-  desktop: number;
-  mobile: number;
-}
+export type GridColumns = GridDefinition['columns'];
 
-export interface SiteImageConfig {
-  format: string;
-  quality: number;
-  widths: {
-    medium: number[];
-    high: number[];
-  };
-  dprScale: {
-    low: number;
-    medium: number;
-    high: number;
-  };
-  lazyLoad: {
-    rootMargin: string;
-  };
+export interface SiteImageConfig extends ImagePolicy {
   placeholderEffect: ImageLoadingEffectName;
 }
 

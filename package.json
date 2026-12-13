@@ -6,13 +6,11 @@
   "packageManager": "bun@1.3.14",
   "overrides": {},
   "scripts": {
-    "dev": "bun scripts/build-blog-data.js && bun scripts/copy-content-assets.js && astro dev --host",
-    "check": "bun run typecheck && bun run lint && bun run build",
-    "build": "bun scripts/build-blog-data.js && bun scripts/copy-content-assets.js && astro build --silent",
+    "dev": "astro dev --host",
+    "check": "astro check --silent && bun test/verify-no-unused-tokens.js && eslint . --ext .js,.ts,.astro && bun run build",
+    "build": "astro build --silent",
     "preview": "astro preview --host",
-    "typecheck": "astro check --silent",
-    "lint": "bun tests/verify-no-media-json-refs.js && bun tests/verify-no-unused-tokens.js && eslint . --ext .js,.ts,.astro",
-    "test:site": "node tests/assert-site-output.js",
+    "test:site": "node test/assert-site-output.js",
     "test": "vitest run"
   },
   "dependencies": {
@@ -23,6 +21,7 @@
     "jsonc-parser": "^3.3.1",
     "katex": "^0.17.0",
     "markdown-it": "^14.2.0",
+    "mrmime": "2.0.1",
     "swiper": "^12.2.0"
   },
   "devDependencies": {

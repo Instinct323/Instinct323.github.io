@@ -1,24 +1,31 @@
 import { defineConfig } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
 import path from 'node:path';
+import { readSiteConfig, siteConfigPath } from './src/data/site-config.ts';
 
 const DEV_RESPONSE_DELAY_MS = 500;
 
 export default defineConfig({
-  site: 'https://instinct323.github.io',
+  site: readSiteConfig().metadata.siteUrl,
   output: 'static',
+  publicDir: './content/pub-root',
   image: {
     service: {
       entrypoint: 'astro/assets/services/sharp',
     },
   },
-  integrations: [sitemap()],
+  integrations: [
+    sitemap(),
+    {
+      name: 'site-config-dependency',
+      hooks: {
+        'astro:config:setup': ({ addWatchFile }) => addWatchFile(siteConfigPath),
+      },
+    },
+  ],
   vite: {
     build: {
       cssMinify: 'esbuild',
-    },
-    define: {
-      'import.meta.env.DEV_RESPONSE_DELAY_MS': JSON.stringify(DEV_RESPONSE_DELAY_MS),
     },
     ssr: {
       noExternal: ['@mdit/plugin-katex'],

@@ -1,0 +1,24 @@
+---
+import { Image } from 'astro:assets';
+import type { HTMLAttributes } from 'astro/types';
+import type { ContentImage } from '~/core/media/types';
+
+interface Props extends Omit<HTMLAttributes<'img'>, 'src' | 'width' | 'height' | 'alt'> {
+  image: ContentImage;
+  width?: number;
+}
+
+const { image, width = image.width, ...attributes } = Astro.props;
+const { responsive } = image;
+---
+
+<Image
+  src={image.source}
+  alt={image.alt}
+  width={width}
+  widths={responsive.widths}
+  sizes={responsive.sizes}
+  format={responsive.format}
+  quality={responsive.quality}
+  {...attributes}
+/>

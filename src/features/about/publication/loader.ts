@@ -24,7 +24,7 @@ export function sortPublicationsByAuthor(
 /** Loads, normalizes, and sorts publication modules for an author. */
 export function loadPublications(authorName: string): Publication[] {
   const publications = Object.entries(PUBLICATION_MODULES)
-    .map(([filePath, mod]) => normalizePublication(mod.default, filePath));
+    .map(([filePath, raw]) => normalizePublication(raw, filePath));
 
   return sortPublicationsByAuthor(publications, authorName);
 }

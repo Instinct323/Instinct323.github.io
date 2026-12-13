@@ -4,11 +4,11 @@ import 'swiper/css/navigation';
 import 'swiper/css/pagination';
 import 'swiper/css/effect-coverflow';
 import './styles.css';
-import DeferredImage from '~/features/common/DeferredImage.astro';
+import ImageFrame from '~/components/ImageFrame.astro';
 import { clamp } from '~/core/utils/clamp';
-import type { FeaturedSlide } from '~/core/media/types';
+import type { ContentImage } from '~/core/media/types';
+import Photo from '~/components/Photo.astro';
 import type { HomePageConfigGroup as HomepageConfig } from '~/features/home/types';
-import { resolveControlImageLoading } from '~/features/site/load';
 
 type FeaturedCarouselSettings = HomepageConfig['featuredMedia']['carousel'];
 
@@ -16,13 +16,12 @@ type FeaturedCarouselSettings = HomepageConfig['featuredMedia']['carousel'];
 // including slide markup, controls, and client bootstrap hooks.
 
 interface Props {
-  slides: FeaturedSlide[];
+  slides: ContentImage[];
   settings: FeaturedCarouselSettings;
   placeholderEffectName: string;
-  lazyLoadRuntimePayload: string;
 }
 
-const { slides, settings, placeholderEffectName, lazyLoadRuntimePayload } = Astro.props;
+const { slides, settings, placeholderEffectName } = Astro.props;
 const totalSlides = slides.length;
 const hasSlides = totalSlides > 0;
 const hasMultiSlides = totalSlides > 1;
@@ -36,7 +35,6 @@ const slideWidthDesktop = visual.slideWidth.desktop;
 const slideWidthTablet = visual.slideWidth.tablet;
 const slideWidthMobile = visual.slideWidth.mobile;
 const inactiveOpacity = clamp(visual.inactiveOpacity, 0, 1);
-const deferredImageLoading = resolveControlImageLoading('deferred');
 
 const prevIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>`;
 const nextIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>`;
@@ -55,33 +53,33 @@ const nextIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"
     data-inactive-opacity={inactiveOpacity}
     aria-label={settings.ariaLabel}
     aria-roledescription="carousel"
-    data-carousel-lazy-config={lazyLoadRuntimePayload}
     style={`--carousel-slide-width-desktop: ${slideWidthDesktop}; --carousel-slide-width-tablet: ${slideWidthTablet}; --carousel-slide-width-mobile: ${slideWidthMobile}; --carousel-inactive-opacity: ${inactiveOpacity};`}
   >
-    <div class="swiper-wrapper" data-testid="carousel-viewport">
+    <nav class="carousel-fallback-nav" aria-label="Choose a featured image">
+      {slides.map((_slide, index) => (
+        <a href={`#featured-carousel-slide-${index + 1}`}>Image {index + 1}</a>
+      ))}
+    </nav>
+    <div id="featured-carousel-viewport" class="swiper-wrapper" data-testid="carousel-viewport" tabindex="-1" role="region" aria-label={settings.ariaLabel}>
       {slides.map((slide, index) => (
         <div
           class="swiper-slide"
+          id={`featured-carousel-slide-${index + 1}`}
           data-testid={`carousel-slide-${index}`}
           aria-label={`Slide ${index + 1} of ${totalSlides}`}
         >
-          <div class="slide-media-frame image-deferred-frame">
-            <DeferredImage
-              group="home-carousel-image"
+          <div class="slide-media-frame">
+            <ImageFrame
               placeholderEffectName={placeholderEffectName}
             >
-              <img
-                src={slide.src}
-                srcset={slide.srcset}
-                sizes={slide.sizes}
-                alt={slide.alt}
-                width={slide.width}
-                height={slide.height}
-                loading={deferredImageLoading.loading}
-                decoding={deferredImageLoading.decoding}
-                fetchpriority={deferredImageLoading.fetchPriority}
+              <Photo
+                image={slide}
+                width={slide.responsive.widths.at(-1)}
+                loading="lazy"
+                decoding="async"
+                fetchpriority="auto"
               />
-            </DeferredImage>
+            </ImageFrame>
           </div>
         </div>
       ))}

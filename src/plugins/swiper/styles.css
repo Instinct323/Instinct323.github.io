@@ -32,6 +32,62 @@
   opacity: 1;
 }
 
+/* Native scrolling remains usable while Swiper is pending or unavailable. */
+.carousel-fallback-nav {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.carousel-fallback-nav:focus-within {
+  top: 0;
+  left: 0;
+  width: auto;
+  height: auto;
+  padding: 0.5rem 0.75rem;
+  clip-path: none;
+  z-index: 3;
+  color: var(--text-strong);
+  background: var(--header-surface-bg);
+  outline: none;
+  box-shadow: var(--focus-ring);
+  display: flex;
+  gap: 0.5rem;
+}
+
+.home-carousel.swiper--initialized .carousel-fallback-nav {
+  display: none;
+}
+
+.home-carousel:not(.swiper--initialized) {
+  touch-action: pan-x pan-y;
+}
+
+.home-carousel:not(.swiper--initialized) .swiper-wrapper {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+}
+
+.home-carousel:not(.swiper--initialized) .swiper-slide {
+  opacity: 1;
+  flex-shrink: 0;
+  scroll-snap-align: center;
+}
+
+.home-carousel:not(.swiper--initialized) .nav-arrow,
+.home-carousel:not(.swiper--initialized) .elegant-indicator {
+  display: none;
+}
+
+.home-carousel .swiper-wrapper:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
 /* Slide media frame: 4:3 box with placeholder background and shadow. */
 .slide-media-frame {
   position: relative;

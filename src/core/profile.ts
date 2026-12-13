@@ -1,9 +1,8 @@
-import type { ProfileData, ResolvedProfileData } from '~/features/about/types';
 import { assertString } from '~/core/validation/assert';
-import { trimProfileFacts } from '~/core/content/normalize';
+import { trimProfileFacts, type ProfileFact } from '~/core/content/normalize';
 
-function requireProfileFactValue(profileData: ProfileData, id: 'name' | 'organization' | 'location'): string {
-  const fact = profileData.facts.find((item) => item.id === id);
+function requireProfileFactValue(facts: ProfileFact[], id: 'name' | 'organization' | 'location'): string {
+  const fact = facts.find((item) => item.id === id);
   if (!fact) {
     throw new Error(`Missing required profile fact: ${id}`);
   }
@@ -11,18 +10,12 @@ function requireProfileFactValue(profileData: ProfileData, id: 'name' | 'organiz
   return assertString(fact.value, id);
 }
 
-export function extractRequiredProfile(profileData: ProfileData): ResolvedProfileData {
-  const name = requireProfileFactValue(profileData, 'name');
-  const organization = requireProfileFactValue(profileData, 'organization');
-  const location = requireProfileFactValue(profileData, 'location');
-
+export function resolveProfileFacts(rawFacts: ProfileFact[]) {
+  const facts = trimProfileFacts(rawFacts);
   return {
-    facts: trimProfileFacts(profileData.facts),
-    email: profileData.email,
-    website: profileData.website,
-    links: profileData.links,
-    name,
-    organization,
-    location,
+    facts,
+    name: requireProfileFactValue(facts, 'name'),
+    organization: requireProfileFactValue(facts, 'organization'),
+    location: requireProfileFactValue(facts, 'location'),
   };
 }

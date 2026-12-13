@@ -1,0 +1,19 @@
+---
+import Blog from '~/components/Blog.astro';
+import { posts, type BlogPost } from '~/data/posts';
+
+export function getStaticPaths() {
+  return posts.map((post) => ({
+    params: { slug: post.slug },
+    props: { post },
+  }));
+}
+
+interface Props {
+  post: BlogPost;
+}
+
+const { post } = Astro.props;
+---
+
+<Blog post={post} title={post.title} type="article" />

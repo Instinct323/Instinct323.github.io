@@ -1,12 +1,6 @@
-import { initDeferredMountGroupSafely } from '~/core/runtime/deferred-mount-init';
+import { initImageLoading } from '~/core/runtime/image-loading';
 
-export function initCarouselDeferredMounts(): void {
-  initDeferredMountGroupSafely(
-    {
-      containerSelector: '.home-carousel[data-carousel-lazy-config]',
-      configDataKey: 'carouselLazyConfig',
-      mountGroup: 'home-carousel-image',
-    },
-    'carousel',
-  );
+// Keep the plugin file path; this entry now enhances native image placeholders only.
+export function initCarouselImages(root: HTMLElement): void {
+  initImageLoading(root);
 }

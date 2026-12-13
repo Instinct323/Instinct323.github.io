@@ -1,34 +1,26 @@
 ---
 // AvatarSection.astro - Left rail avatar display
-// Responsive variant generation is centralized in media-loader-core for cross-surface consistency.
+// Photo renders the shared responsive variants without changing avatar sizing.
 
 import type { ContentImage } from '~/core/media/types';
-import { createImageVariantSet } from '~/core/media/image';
-import { resolveControlImageLoading } from '~/features/site/load';
+import Photo from '~/components/Photo.astro';
 
 interface Props {
   avatarImage: ContentImage;
 }
 
 const { avatarImage } = Astro.props;
-const { alt, responsive } = avatarImage;
-const variantSet = await createImageVariantSet(avatarImage);
-const criticalImageLoading = resolveControlImageLoading('critical');
 ---
 
 <div data-testid="about-avatar">
   <div class="avatar-frame">
-    <img
+    <Photo
       class="avatar-image"
-      src={variantSet.src}
-      srcset={variantSet.srcset}
-      sizes={responsive.sizes}
-      alt={alt}
-      width={variantSet.width}
-      height={variantSet.height}
-      loading={criticalImageLoading.loading}
-      decoding={criticalImageLoading.decoding}
-      fetchpriority={criticalImageLoading.fetchPriority}
+      image={avatarImage}
+      width={avatarImage.responsive.widths.at(-1)}
+      loading="eager"
+      decoding="sync"
+      fetchpriority="high"
     />
   </div>
 </div>
@@ -48,7 +40,7 @@ const criticalImageLoading = resolveControlImageLoading('critical');
     overflow: hidden;
   }
 
-  .avatar-image {
+  .avatar-frame :global(img) {
     width: 100%;
     height: 100%;
     object-fit: cover;

@@ -1,10 +1,10 @@
 import type { StarfieldEffectConfig } from './types';
-import { parseHexColor } from './utils';
+import { parseHexColor } from './utils.ts';
 import {
   assertBoolean,
   assertFiniteNumber,
   assertObject,
-} from '~/core/validation/assert';
+} from '../../core/validation/assert.ts';
 
 /**
  * Validates and normalizes the starfield effect configuration.

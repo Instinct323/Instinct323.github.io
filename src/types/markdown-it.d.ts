@@ -2,6 +2,8 @@ declare module 'markdown-it' {
   export interface Token {
     type: string;
     children: Token[] | null;
+    attrGet(name: string): string | null;
+    attrSet(name: string, value: string): void;
   }
 
   export interface Options {
@@ -14,9 +16,13 @@ declare module 'markdown-it' {
   }
 
   class MarkdownIt {
+    options: Options;
+    renderer: {
+      render(tokens: Token[], options: Options, env: Record<string, unknown>): string;
+    };
     constructor(options?: Options);
     parse(markdown: string, env: Record<string, unknown>): Token[];
-    render(markdown: string): string;
+    render(markdown: string, env?: Record<string, unknown>): string;
     use(plugin: unknown): this;
   }
 

@@ -1,6 +1,6 @@
 import type { HomePageCarouselVisualConfig } from '~/plugins/swiper/types';
-import { clamp } from '~/core/utils/clamp';
-import { assertFiniteNumber, assertObject, assertString } from '~/core/validation/assert';
+import { clamp } from '../../core/utils/clamp.ts';
+import { assertFiniteNumber, assertObject, assertString } from '../../core/validation/assert.ts';
 
 /**
  * Validates and normalizes the carousel visual configuration.

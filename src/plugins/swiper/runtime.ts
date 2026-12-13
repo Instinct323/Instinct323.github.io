@@ -146,6 +146,10 @@ function createSwiperConfig(root: SwiperRoot): SwiperOptions {
     },
     on: {
       init(_this: SwiperInstance) {
+        const focused = document.activeElement;
+        if (focused instanceof HTMLElement && focused.closest('.carousel-fallback-nav')?.closest(ROOT_SELECTOR) === root) {
+          root.querySelector<HTMLElement>('.swiper-wrapper')?.focus({ preventScroll: true });
+        }
         root.dataset[SWIPER_INIT_FLAG] = 'true';
         root.classList.add('swiper--initialized');
         updateCounter(_this, counterPadLength);
@@ -166,34 +170,17 @@ function createSwiperConfig(root: SwiperRoot): SwiperOptions {
 }
 
 /**
- * Initializes a single Swiper instance on the given root, guarding against
- * double-init and missing slide markup. Returns success/failure so callers
- * can choose to log or fall back.
- */
-function initSwiper(root: SwiperRoot): { success: boolean; reason?: string } {
-  if (root.dataset[SWIPER_INIT_FLAG] === 'true') {
-    return { success: false, reason: 'already-initialized' };
-  }
-
-  const slides = root.querySelectorAll('.swiper-slide');
-  if (slides.length === 0) {
-    return { success: false, reason: 'no-slides' };
-  }
-
-  const swiper = new Swiper(root, createSwiperConfig(root));
-  root.swiperApi = swiper;
-  return { success: true };
-}
-
-/**
  * Scans the DOM for carousel roots and initializes Swiper instances with coverflow effect.
  * Swiper needs the DOM to be ready so it can measure slide dimensions correctly.
  */
 export function initFeaturedMediaCarousels(): void {
-  const roots = getCarouselRoots();
+  getCarouselRoots().forEach((root) => {
+    if (root.dataset[SWIPER_INIT_FLAG] === 'true') return;
 
-  roots.forEach((root) => {
-    initSwiper(root);
+    const slides = root.querySelectorAll('.swiper-slide');
+    if (slides.length === 0) return;
+
+    root.swiperApi = new Swiper(root, createSwiperConfig(root));
   });
 }
 

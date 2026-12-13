@@ -135,28 +135,23 @@
   }
 }
 
-/* Shared deferred image placeholder containers */
-.image-deferred-frame .deferred-mount {
-  display: block;
+/* Image placeholders never cover native images or override the hidden state. */
+.image-loading-frame .image-lazy-placeholder {
   width: 100%;
   height: 100%;
-}
-
-.image-deferred-frame [data-deferred-host] {
-  width: 100%;
-  height: 100%;
-}
-
-.image-deferred-frame .image-lazy-placeholder {
-  width: 100%;
-  height: 100%;
-  display: flex;
   align-items: center;
   justify-content: center;
-  position: relative;
   background: var(--image-load-placeholder-bg);
   border: 1px solid var(--image-load-placeholder-border);
   box-shadow: var(--image-load-placeholder-shadow);
   -webkit-backdrop-filter: blur(14px) saturate(130%);
   backdrop-filter: blur(14px) saturate(130%);
+}
+
+.image-loading-frame .image-lazy-placeholder:not([hidden]) {
+  display: flex;
+}
+
+.image-loading-frame .image-lazy-placeholder[hidden] {
+  display: none;
 }

@@ -1,30 +1,22 @@
 ---
 import Layout from '~/features/layout/Layout.astro';
 import GallerySection from '~/features/photography/gallery/Section.astro';
-import { orchestratePageLoad, getPageLoader } from '~/features/site/load';
-import { getDevResponseDelayMs } from '~/core/utils/dev-response-delay';
+import { mediaConfig } from '~/data/site';
+import { loadMediaTree } from '~/data/gallery';
+import { imageViewportBootstrap } from '~/core/runtime/image-loading';
 import '~/styles/pills.css';
 
-const photographyLoad = await orchestratePageLoad({
-  frame: getPageLoader('photography').frame,
-});
-
-const {
-  mediaTree,
-  photographyConfig,
-  mediaConfig,
-} = photographyLoad.frame;
-
+const mediaTree = await loadMediaTree(mediaConfig);
 const { categories } = mediaTree;
-const { grid } = photographyConfig;
+const { grid } = mediaConfig;
 const imageConfig = mediaConfig.image;
-const galleryLazyRuntimePayload = JSON.stringify({ rootMargin: imageConfig.lazyLoad.rootMargin, mountDelayMs: getDevResponseDelayMs() });
 ---
 
 <Layout
   shell="photography"
   contentWidth="wide"
 >
+  <script is:inline set:html={imageViewportBootstrap} />
   <section class="photography-page page-container">
     <nav class="sticky-nav" data-testid="photography-sticky-nav" aria-label="Gallery sections">
       <div class="nav-inner layout-content-container">
@@ -42,7 +34,6 @@ const galleryLazyRuntimePayload = JSON.stringify({ rootMargin: imageConfig.lazyL
 
     <div
       class="gallery-container layout-content-container"
-      data-gallery-lazy-config={galleryLazyRuntimePayload}
     >
       {categories.map(({ id, images, albums, testId, title }) => (
         <GallerySection
@@ -61,9 +52,9 @@ const galleryLazyRuntimePayload = JSON.stringify({ rootMargin: imageConfig.lazyL
 </Layout>
 
 <script>
-  import { initDeferredMounts } from '~/core/runtime/deferred-mount-page';
+  import { initImageLoading } from '~/core/runtime/image-loading';
 
-  initDeferredMounts();
+  initImageLoading(document);
 </script>
 
 <style>
