@@ -104,6 +104,9 @@
   --avatar-max-width-mobile: 180px;
 
   /* Image loading primitives (shared by home carousel and photography gallery) */
+  --image-load-preview-opacity: 0.3;
+  --image-load-preview-blur: 10px;
+  --image-load-reveal-duration: 350ms;
   --image-load-effect-size: 40px;
   --image-load-effect-size-lg: 48px;
   --image-load-bars-width: 24px;
@@ -144,8 +147,6 @@
   background: var(--image-load-placeholder-bg);
   border: 1px solid var(--image-load-placeholder-border);
   box-shadow: var(--image-load-placeholder-shadow);
-  -webkit-backdrop-filter: blur(14px) saturate(130%);
-  backdrop-filter: blur(14px) saturate(130%);
 }
 
 .image-loading-frame .image-lazy-placeholder:not([hidden]) {

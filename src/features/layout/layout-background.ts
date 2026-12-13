@@ -1,5 +1,6 @@
 import { getImage } from 'astro:assets';
 import { backgroundDesktopSource, backgroundMobileSource } from '~/core/content/astro-adapter/assets';
+import { generateImagePreview } from '~/core/media/image';
 import {
   IMAGE_HIGH_WIDTHS_KEY,
   RESPONSIVE_VIEWPORT_WIDTHS,
@@ -22,6 +23,8 @@ interface BackgroundVariantInput {
 export interface LayoutBackgroundData {
   backgroundMobile: Awaited<ReturnType<typeof getImage>>;
   backgroundDesktop: Awaited<ReturnType<typeof getImage>>;
+  backgroundMobilePreview: string;
+  backgroundDesktopPreview: string;
 }
 
 export async function loadLayoutBackgrounds(image: SiteImageConfig): Promise<LayoutBackgroundData> {
@@ -55,7 +58,7 @@ export async function loadLayoutBackgrounds(image: SiteImageConfig): Promise<Lay
     });
   }
 
-  const [backgroundMobile, backgroundDesktop] = await Promise.all([
+  const [backgroundMobile, backgroundDesktop, backgroundMobilePreview, backgroundDesktopPreview] = await Promise.all([
     loadVariant({
       key: 'mobile',
       source: backgroundMobileSource,
@@ -64,10 +67,14 @@ export async function loadLayoutBackgrounds(image: SiteImageConfig): Promise<Lay
       key: 'desktop',
       source: backgroundDesktopSource,
     }),
+    generateImagePreview('background/mobile.jpg', 32),
+    generateImagePreview('background/desktop.jpg', 32),
   ]);
 
   return {
     backgroundMobile,
     backgroundDesktop,
+    backgroundMobilePreview,
+    backgroundDesktopPreview,
   };
 }

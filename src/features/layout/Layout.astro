@@ -25,7 +25,12 @@ const {
   needsKatex = false,
 } = Astro.props;
 
-const { backgroundMobile, backgroundDesktop } = await loadLayoutBackgrounds(mediaConfig.image);
+const {
+  backgroundMobile,
+  backgroundDesktop,
+  backgroundMobilePreview,
+  backgroundDesktopPreview,
+} = await loadLayoutBackgrounds(mediaConfig.image);
 const siteMetadata = siteConfig.metadata;
 const musicConfig = resolveMusicConfig(siteConfig.music);
 
@@ -62,12 +67,44 @@ const starfieldConfig = siteConfig.effects.starfield;
       needsKatex={needsKatex}
     />
     <slot name="head" />
-    <style is:inline set:html={`
-      :root {
-        --page-bg-image-mobile: url('${backgroundMobile.src}');
-        --page-bg-image-desktop: url('${backgroundDesktop.src}');
-      }
-    `} />
+    <script is:inline>
+      (() => {
+        if (document.querySelector('.site-frame')?.hasAttribute('data-background-preview')) return;
+        document.documentElement.dataset.backgroundPreview = 'true';
+
+        const initializeBackground = () => {
+          const backgroundFrame = document.querySelector('.site-frame');
+          const desktopQuery = window.matchMedia('(min-width: 768px)');
+          backgroundFrame.dataset.backgroundPreview = 'true';
+
+          for (const layer of backgroundFrame.querySelectorAll('.site-background-variant')) {
+            const loadBackground = () => {
+              const image = new Image();
+              image.decoding = 'async';
+              image.fetchPriority = 'low';
+              image.src = layer.style.getPropertyValue('--page-bg-url').trim().match(/^url\((["']?)(.*?)\1\)$/)[2];
+              void image.decode().then(() => {
+                layer.dataset.backgroundReady = 'true';
+              }).catch(() => {
+                // Keep the image-derived preview if loading or decoding fails.
+              });
+            };
+
+            if (layer.matches('.site-background-desktop') === desktopQuery.matches) {
+              loadBackground();
+            } else {
+              desktopQuery.addEventListener('change', loadBackground, { once: true });
+            }
+          }
+        };
+
+        if (document.readyState === 'loading') {
+          document.addEventListener('readystatechange', initializeBackground, { once: true });
+        } else {
+          initializeBackground();
+        }
+      })();
+    </script>
   </head>
   <body data-shell={shell} style={shellStyle}>
     <div
@@ -75,6 +112,16 @@ const starfieldConfig = siteConfig.effects.starfield;
       aria-hidden="true"
       transition:persist="site-background"
     >
+      <div class="site-background">
+        <div
+          class="site-background-variant site-background-mobile"
+          style={`--page-bg-url: url('${backgroundMobile.src}'); --page-bg-preview: url('${backgroundMobilePreview}')`}
+        ></div>
+        <div
+          class="site-background-variant site-background-desktop"
+          style={`--page-bg-url: url('${backgroundDesktop.src}'); --page-bg-preview: url('${backgroundDesktopPreview}')`}
+        ></div>
+      </div>
       <canvas class="site-stars-background"></canvas>
       <canvas
         class="site-stars"

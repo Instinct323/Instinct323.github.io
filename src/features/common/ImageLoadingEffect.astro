@@ -57,6 +57,32 @@ const selectedEffect = { name: trimmed as ImageLoadingEffectName, svg };
     height: var(--image-load-bars-width);
   }
 
+  @media (prefers-reduced-motion: no-preference) {
+    .fx-root[data-effect-name='bars-height-wave'] .fx-svg :global(rect) {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: bars-height-wave 0.6s linear infinite;
+    }
+
+    .fx-root[data-effect-name='bars-height-wave'] .fx-svg :global(rect:nth-child(2)) {
+      animation-delay: 150ms;
+    }
+
+    .fx-root[data-effect-name='bars-height-wave'] .fx-svg :global(rect:nth-child(3)) {
+      animation-delay: 300ms;
+    }
+  }
+
+  @keyframes bars-height-wave {
+    0%, 100% {
+      transform: scaleY(1);
+    }
+
+    50% {
+      transform: scaleY(4.2);
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .fx-svg {
       display: none;

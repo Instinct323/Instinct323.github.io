@@ -4,6 +4,7 @@
 
 import Photo from '~/components/Photo.astro';
 import ImageFrame from '~/components/ImageFrame.astro';
+import { generateImagePreview } from '~/core/media/image';
 
 import type { MediaImage } from '~/core/media/types';
 
@@ -17,6 +18,7 @@ const {
   placeholderEffectName,
 } = Astro.props;
 const aspectRatio = `${image.width} / ${image.height}`;
+const preview = await generateImagePreview(image.path, 24);
 ---
 
 <article data-testid="gallery-image" class="image-card">
@@ -27,6 +29,7 @@ const aspectRatio = `${image.width} / ${image.height}`;
   >
     <ImageFrame
       placeholderEffectName={placeholderEffectName}
+      preview={preview}
     >
       <Photo
         image={image}

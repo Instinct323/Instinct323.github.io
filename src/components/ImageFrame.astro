@@ -3,12 +3,14 @@ import ImageLoadingEffect from '~/features/common/ImageLoadingEffect.astro';
 
 interface Props {
   placeholderEffectName: string;
+  preview: string;
 }
 
-const { placeholderEffectName } = Astro.props;
+const { placeholderEffectName, preview } = Astro.props;
 ---
 
 <div class="image-loading-frame" data-image-frame>
+  <div class="image-preview" style={{ backgroundImage: `url("${preview}")` }} aria-hidden="true"></div>
   <div class="image-lazy-placeholder" data-image-placeholder hidden aria-hidden="true">
     <ImageLoadingEffect effectName={placeholderEffectName} />
   </div>
@@ -20,11 +22,22 @@ const { placeholderEffectName } = Astro.props;
     position: relative;
     width: 100%;
     height: 100%;
+    overflow: hidden;
+    isolation: isolate;
   }
 
   .image-loading-frame > :global(img) {
     position: relative;
     z-index: 1;
+    opacity: 1;
+    transition:
+      opacity var(--image-load-reveal-duration) var(--motion-ease-smooth),
+      transform var(--motion-duration-lg) var(--motion-ease-smooth);
+  }
+
+  :global(html[data-image-viewport]) .image-loading-frame:not([data-image-state="loaded"]) > :global(img),
+  .image-loading-frame:global([data-image-state]):not([data-image-state="loaded"]) > :global(img) {
+    opacity: 0;
   }
 
   /* Keep the sized frame in layout and observe it, not the hidden image.
@@ -33,10 +46,37 @@ const { placeholderEffectName } = Astro.props;
     display: none;
   }
 
+  .image-preview {
+    position: absolute;
+    inset: 0;
+    background-position: center;
+    background-size: cover;
+    opacity: var(--image-load-preview-opacity);
+    filter: blur(var(--image-load-preview-blur));
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  :global(html[data-image-viewport]) .image-loading-frame:not([data-image-state="loaded"]) .image-preview,
+  .image-loading-frame:global([data-image-state]):not([data-image-state="loaded"]) .image-preview {
+    visibility: visible;
+  }
+
+  .image-loading-frame:global([data-image-state="loaded"]) .image-preview {
+    transition: visibility 0s linear var(--image-load-reveal-duration);
+  }
+
   .image-lazy-placeholder {
     position: absolute;
     inset: 0;
-    z-index: 0;
+    z-index: 2;
     pointer-events: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .image-loading-frame > :global(img),
+    .image-loading-frame:global([data-image-state="loaded"]) .image-preview {
+      transition: none;
+    }
   }
 </style>

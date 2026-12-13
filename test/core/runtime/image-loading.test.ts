@@ -6,18 +6,36 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function createImage(complete: boolean, naturalWidth: number) {
-  document.body.innerHTML = '<div data-image-frame><div data-image-placeholder hidden></div><img src="/photo.webp" width="480" height="320" loading="lazy"></div>';
+function createImage(complete: boolean, naturalWidth: number, decoded = Promise.resolve()) {
+  document.body.innerHTML = '<div data-image-frame><div class="image-preview"></div><div data-image-placeholder hidden></div><img src="/photo.webp" width="480" height="320" loading="lazy"></div>';
   const image = document.querySelector('img')!;
+  const frame = document.querySelector<HTMLElement>('[data-image-frame]')!;
+  const placeholder = document.querySelector<HTMLElement>('[data-image-placeholder]')!;
+  const decode = vi.fn(() => decoded);
   Object.defineProperties(image, {
     complete: { configurable: true, value: complete },
     naturalWidth: { configurable: true, value: naturalWidth },
+    decode: { configurable: true, value: decode },
   });
   return {
     image,
-    frame: document.querySelector<HTMLElement>('[data-image-frame]')!,
-    placeholder: document.querySelector<HTMLElement>('[data-image-placeholder]')!,
+    decode,
+    frame,
+    placeholder,
+    dispatch: (type: 'load' | 'error') => image.dispatchEvent(new Event(type)),
+    expectState(state: 'loading' | 'loaded' | 'error') {
+      expect(frame.dataset.imageState).toBe(state);
+      expect(placeholder.hidden).toBe(state !== 'loading');
+      expect(frame.querySelector('.image-preview')).not.toBeNull();
+      expect(frame.querySelector('img')).toBe(image);
+      expect(image.getAttribute('src')).toBe('/photo.webp');
+    },
   };
+}
+
+function setReadyState(state: DocumentReadyState) {
+  vi.spyOn(document, 'readyState', 'get').mockReturnValue(state);
+  document.dispatchEvent(new Event('readystatechange'));
 }
 
 describe('inline image viewport bootstrap', () => {
@@ -26,6 +44,7 @@ describe('inline image viewport bootstrap', () => {
   beforeEach(() => {
     viewportAttribute = document.documentElement.getAttribute('data-image-viewport');
     document.documentElement.removeAttribute('data-image-viewport');
+    vi.spyOn(document, 'readyState', 'get').mockReturnValue('loading');
   });
 
   afterEach(() => {
@@ -34,24 +53,36 @@ describe('inline image viewport bootstrap', () => {
     vi.unstubAllGlobals();
   });
 
-  it('does not opt into hiding images without IntersectionObserver', () => {
+  it('keeps native markup visible and indicators hidden when scripts do not run', () => {
+    const { frame, image, placeholder, decode } = createImage(false, 0);
+    expect(document.documentElement.hasAttribute('data-image-viewport')).toBe(false);
+    expect(frame.dataset.imageState).toBeUndefined();
+    expect(placeholder.hidden).toBe(true);
+    expect(image.getAttribute('src')).toBe('/photo.webp');
+    expect(decode).not.toHaveBeenCalled();
+  });
+
+  it('does not opt into viewport hiding without IntersectionObserver, but still decodes', async () => {
     vi.stubGlobal('IntersectionObserver', undefined);
-    Reflect.deleteProperty(window, 'IntersectionObserver');
-    const { frame, image } = createImage(false, 0);
+    const { frame, decode, expectState } = createImage(true, 480);
 
     new Function(imageViewportBootstrap)();
-    document.dispatchEvent(new Event('DOMContentLoaded'));
+    setReadyState('interactive');
 
     expect(document.documentElement.hasAttribute('data-image-viewport')).toBe(false);
     expect(frame.hasAttribute('data-image-visible')).toBe(false);
-    expect(image.isConnected).toBe(true);
-    expect(image.getAttribute('src')).toBe('/photo.webp');
+    expectState('loading');
+    expect(decode).toHaveBeenCalledExactlyOnceWith();
+    await Promise.resolve();
+    expectState('loaded');
   });
 
-  it('observes after DOM readiness and reveals only intersecting frames, then stops observing', () => {
+  it('initializes at interactive before slow modules or DOMContentLoaded, then observes visible frames', async () => {
     type Notify = (_entries: Pick<IntersectionObserverEntry, 'target' | 'isIntersecting'>[]) => void;
     let notify: Notify;
-    const observe = vi.fn();
+    const observe = vi.fn((target: HTMLElement) => {
+      expect(target.dataset.imageState).toBe('loading');
+    });
     const unobserve = vi.fn();
     vi.stubGlobal('IntersectionObserver', class {
       constructor(callback: Notify) { notify = callback; }
@@ -60,12 +91,14 @@ describe('inline image viewport bootstrap', () => {
     });
 
     new Function(imageViewportBootstrap)();
-    const { frame } = createImage(false, 0);
+    const { frame, decode, dispatch, expectState } = createImage(false, 0);
     expect(document.documentElement.hasAttribute('data-image-viewport')).toBe(true);
     expect(observe).not.toHaveBeenCalled();
 
-    document.dispatchEvent(new Event('DOMContentLoaded'));
+    setReadyState('interactive');
     expect(observe).toHaveBeenCalledExactlyOnceWith(frame);
+    expectState('loading');
+    expect(decode).not.toHaveBeenCalled();
     expect(frame.hasAttribute('data-image-visible')).toBe(false);
 
     notify!([{ target: frame, isIntersecting: false }]);
@@ -75,38 +108,91 @@ describe('inline image viewport bootstrap', () => {
     notify!([{ target: frame, isIntersecting: true }]);
     expect(frame.hasAttribute('data-image-visible')).toBe(true);
     expect(unobserve).toHaveBeenCalledExactlyOnceWith(frame);
+    dispatch('load');
+    expectState('loading');
+    await Promise.resolve();
+    expectState('loaded');
 
+    setReadyState('complete');
     document.dispatchEvent(new Event('DOMContentLoaded'));
     expect(observe).toHaveBeenCalledTimes(1);
   });
+
+  it.each(['interactive', 'complete'] as const)('initializes immediately when readiness is already %s', async (readyState) => {
+    setReadyState(readyState);
+    vi.stubGlobal('IntersectionObserver', undefined);
+    const { decode, expectState } = createImage(true, 480);
+    new Function(imageViewportBootstrap)();
+    expect(decode).toHaveBeenCalledOnce();
+    await Promise.resolve();
+    expectState('loaded');
+  });
 });
 
-describe('native image placeholder enhancement', () => {
-  it.each(['load', 'error'])('settles a pending image on %s without replacing its URL or DOM', (event) => {
-    const { image, frame, placeholder } = createImage(false, 0);
+describe('native image decode enhancement', () => {
+  it('waits for decoding before revealing an image or hiding its SVG', async () => {
+    const decoded = Promise.withResolvers<void>();
+    const { decode, dispatch, expectState } = createImage(false, 0, decoded.promise);
+
     initImageLoading(document);
-    expect(placeholder.hidden).toBe(false);
-    expect(frame.dataset.imageState).toBe('loading');
-    image.dispatchEvent(new Event(event));
-    expect(placeholder.hidden).toBe(true);
-    expect(frame.dataset.imageState).toBe(event === 'load' ? 'loaded' : 'error');
-    expect(image.getAttribute('src')).toBe('/photo.webp');
-    expect(frame.querySelector('img')).toBe(image);
-    image.dispatchEvent(new Event(event === 'load' ? 'error' : 'load'));
-    expect(frame.dataset.imageState).toBe(event === 'load' ? 'loaded' : 'error');
+    expectState('loading');
+    dispatch('load');
+    expect(decode).toHaveBeenCalledOnce();
+    expectState('loading');
+
+    decoded.resolve();
+    await Promise.resolve();
+    expectState('loaded');
+    dispatch('error');
+    expectState('loaded');
   });
 
-  it.each([[400, 'loaded'], [0, 'error']] as const)('settles already complete images with naturalWidth=%s', (width, state) => {
-    const { frame, placeholder } = createImage(true, width);
+  it('decodes cached images and does not register listeners twice', async () => {
+    const { image, decode, expectState } = createImage(true, 480);
+    const listen = vi.spyOn(image, 'addEventListener');
     initImageLoading(document);
-    expect(frame.dataset.imageState).toBe(state);
-    expect(placeholder.hidden).toBe(true);
     initImageLoading(document);
-    expect(frame.dataset.imageState).toBe(state);
+    expect(decode).toHaveBeenCalledOnce();
+    expect(listen).toHaveBeenCalledTimes(2);
+    expectState('loading');
+    await Promise.resolve();
+    expectState('loaded');
+    initImageLoading(document);
+    expect(decode).toHaveBeenCalledOnce();
   });
 
-  it('registers both completion listeners before checking the cached image state', () => {
-    const { image } = createImage(true, 400);
+  it.each([false, true])('settles failed images, including cached failures (complete=%s)', (complete) => {
+    const { decode, dispatch, expectState } = createImage(complete, 0);
+    initImageLoading(document);
+    if (!complete) dispatch('error');
+    expectState('error');
+    expect(decode).not.toHaveBeenCalled();
+    dispatch('load');
+    expectState('error');
+  });
+
+  it('settles decode rejection without an unhandled promise or stuck SVG', async () => {
+    const { expectState } = createImage(true, 480, Promise.reject(new Error('Invalid image data')));
+    initImageLoading(document);
+    await Promise.resolve();
+    expectState('error');
+  });
+
+  it('ignores duplicate load events and a late decode after a network error', async () => {
+    const decoded = Promise.withResolvers<void>();
+    const { decode, dispatch, expectState } = createImage(false, 0, decoded.promise);
+    initImageLoading(document);
+    dispatch('load');
+    dispatch('load');
+    expect(decode).toHaveBeenCalledOnce();
+    dispatch('error');
+    decoded.resolve();
+    await Promise.resolve();
+    expectState('error');
+  });
+
+  it('registers both completion listeners before checking cached state', () => {
+    const { image } = createImage(true, 0);
     const listen = vi.spyOn(image, 'addEventListener');
     Object.defineProperty(image, 'complete', {
       get: () => {

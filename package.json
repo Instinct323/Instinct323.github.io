@@ -10,7 +10,7 @@
     "check": "astro check --silent && bun test/verify-no-unused-tokens.js && eslint . --ext .js,.ts,.astro && bun run build",
     "build": "astro build --silent",
     "preview": "astro preview --host",
-    "test:site": "node test/assert-site-output.js",
+    "test:site": "bun test/assert-site-output.js",
     "test": "vitest run"
   },
   "dependencies": {
@@ -22,6 +22,7 @@
     "katex": "^0.17.0",
     "markdown-it": "^14.2.0",
     "mrmime": "2.0.1",
+    "sharp": "0.35.6",
     "swiper": "^12.2.0"
   },
   "devDependencies": {

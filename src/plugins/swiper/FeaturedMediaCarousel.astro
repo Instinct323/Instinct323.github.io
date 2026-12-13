@@ -5,6 +5,7 @@ import 'swiper/css/pagination';
 import 'swiper/css/effect-coverflow';
 import './styles.css';
 import ImageFrame from '~/components/ImageFrame.astro';
+import { generateImagePreview } from '~/core/media/image';
 import { clamp } from '~/core/utils/clamp';
 import type { ContentImage } from '~/core/media/types';
 import Photo from '~/components/Photo.astro';
@@ -61,7 +62,7 @@ const nextIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"
       ))}
     </nav>
     <div id="featured-carousel-viewport" class="swiper-wrapper" data-testid="carousel-viewport" tabindex="-1" role="region" aria-label={settings.ariaLabel}>
-      {slides.map((slide, index) => (
+      {slides.map(async (slide, index) => (
         <div
           class="swiper-slide"
           id={`featured-carousel-slide-${index + 1}`}
@@ -71,6 +72,7 @@ const nextIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"
           <div class="slide-media-frame">
             <ImageFrame
               placeholderEffectName={placeholderEffectName}
+              preview={await generateImagePreview(slide.path, 24)}
             >
               <Photo
                 image={slide}

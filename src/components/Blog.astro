@@ -16,6 +16,13 @@ const { html, hasMath } = renderArticle(post.content, post.sourcePath);
 
 <Layout title={title} type={type} needsKatex={hasMath} contentWidth="wide">
   <ClientRouter slot="head" fallback="swap" />
+  <div
+    class="blog-progress"
+    data-blog-progress
+    aria-hidden="true"
+    transition:persist="blog-progress"
+    transition:animate="none"
+  />
   <section class="blog-page page-container layout-content-container">
     <div class="blog-container">
       <aside class="blog-list" id="blog-list">
@@ -52,20 +59,105 @@ const { html, hasMath } = renderArticle(post.content, post.sourcePath);
 </Layout>
 
 <script>
+  const progress = document.querySelector<HTMLElement>('[data-blog-progress]')!;
+  let activeSignal: AbortSignal | undefined;
+
+  const resetProgress = () => {
+    activeSignal = undefined;
+    delete progress.dataset.state;
+    // Flush cancelled CSS transitions so repeated clicks restart the delay.
+    progress.getAnimations().forEach((animation) => animation.cancel());
+  };
+
   // Keep the router inside Blog, including links embedded in article content.
   document.addEventListener('astro:before-preparation', (event) => {
+    resetProgress();
     if (!/^\/blog(?:\/|$)/.test(event.to.pathname)) {
       event.preventDefault();
+      return;
     }
+    // Hash-only navigation does not load another article.
+    if (event.from.pathname === event.to.pathname && event.from.search === event.to.search) return;
+    if (event.defaultPrevented || event.signal.aborted) return;
+
+    const { signal, loader } = event;
+    activeSignal = signal;
+    const cancelProgress = () => {
+      if (activeSignal === signal) resetProgress();
+    };
+    signal.addEventListener('abort', cancelProgress, { once: true });
+
+    // Astro falls back to a document navigation when its loader cancels.
+    event.loader = async () => {
+      if (activeSignal === signal) progress.dataset.state = 'loading';
+      try {
+        await loader();
+        if (event.defaultPrevented || signal.aborted) cancelProgress();
+      } catch (error) {
+        cancelProgress();
+        throw error;
+      }
+    };
   });
 
   document.addEventListener('astro:before-swap', (event) => {
     // The live player replaces this placeholder; do not preload a second track.
     event.newDocument.querySelector('[data-record-audio]')?.remove();
+    // Tie completion to this navigation, not a stale page-load from an older one.
+    void event.viewTransition.finished.then(
+      () => {
+        if (activeSignal !== event.signal) return;
+        if (getComputedStyle(progress).visibility === 'hidden') resetProgress();
+        else progress.dataset.state = 'complete';
+      },
+      () => {
+        if (activeSignal === event.signal) resetProgress();
+      },
+    );
   });
+
+  progress.addEventListener('transitionend', (event) => {
+    if (event.propertyName === 'opacity' && progress.dataset.state === 'complete') resetProgress();
+  });
+  window.addEventListener('pagehide', resetProgress);
 </script>
 
 <style>
+  .blog-progress {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 100;
+    height: 2px;
+    background: var(--link-accent);
+    pointer-events: none;
+    visibility: hidden;
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+
+  .blog-progress:global([data-state='loading']) {
+    visibility: visible;
+    transform: scaleX(0.85);
+    transition: visibility 0s 150ms, transform 8s cubic-bezier(0.1, 0.5, 0.1, 1) 150ms;
+  }
+
+  .blog-progress:global([data-state='complete']) {
+    visibility: visible;
+    opacity: 0;
+    transform: scaleX(1);
+    transition: transform 160ms ease-out, opacity 150ms 160ms;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .blog-progress:global([data-state='loading']) {
+      transition: visibility 0s 150ms;
+    }
+
+    .blog-progress:global([data-state='complete']) {
+      transition: opacity 1ms;
+    }
+  }
+
   .blog-container {
     display: grid;
     grid-template-columns: 260px 1fr;

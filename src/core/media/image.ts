@@ -1,3 +1,6 @@
+import { readFile, stat } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import sharp from 'sharp';
 import type { ImageMetadata } from 'astro';
 import { CONTENT_IMAGE_MODULES } from '~/core/content/astro-adapter/images';
 
@@ -29,6 +32,39 @@ export interface ParsedMediaPath {
 }
 
 const CONTENT_IMAGE_EXTENSIONS = /\.(jpg|jpeg|png|webp)$/i;
+
+const imagePreviewCache = new Map<string, {
+  revision: string;
+  preview: Promise<string>;
+}>();
+
+/** Generates a server-only inline preview from a path relative to content (optional content/ prefix). */
+export async function generateImagePreview(path: string, width: number): Promise<string> {
+  const normalizedPath = normalizeContentImagePath(path);
+  if (!normalizedPath) {
+    throw new Error(`[generateImagePreview] rejected content path: ${path}`);
+  }
+
+  const sourcePath = resolve(process.cwd(), 'content', normalizedPath);
+  const sourceStat = await stat(sourcePath);
+  const revision = `${sourceStat.mtimeMs}:${sourceStat.ctimeMs}:${sourceStat.size}`;
+  const key = `${sourcePath}:${width}`;
+  const cached = imagePreviewCache.get(key);
+
+  if (cached?.revision === revision) {
+    return cached.preview;
+  }
+
+  const preview = readFile(sourcePath)
+    .then(source => sharp(source).rotate().resize({ width }).webp({ quality: 40 }).toBuffer())
+    .then(buffer => `data:image/webp;base64,${buffer.toString('base64')}`)
+    .catch(error => {
+      if (imagePreviewCache.get(key)?.preview === preview) imagePreviewCache.delete(key);
+      throw error;
+    });
+  imagePreviewCache.set(key, { revision, preview });
+  return preview;
+}
 
 /** Sanitizes user-provided paths to prevent directory traversal and enforce extensions. */
 export function normalizeContentImagePath(path: string): string | null {
