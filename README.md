@@ -63,9 +63,10 @@ bun run preview
 ## Progressive Interaction
 
 - **Images:** native HTML with intrinsic dimensions, not mounted templates. Shared Sharp generates source-derived inline 24px image/32px background previews; the SVG loading animation remains. Home/Photography reveal on viewport entry, limiting offscreen downloads independently of carousel/loaders. Without scripts or an observer, native lazy loading applies. `image.lazyLoad.rootMargin` is unused.
-- **Carousel:** retains Swiper prewarm/reduced-motion. Before initialization/without JavaScript: native horizontal scrolling, per-image fragment links, hidden inactive controls. If a fallback link is focused during initialization, move focus to the named viewport before hiding links.
+- **Home:** the title and carousel enter in sequence on the first direct visit per tab. Same-site returns, reduced motion and script-free visits show the content immediately.
+- **Carousel:** retains Swiper prewarm/reduced-motion. The active slide reuses its inline preview for ambient light without fetching another image. Before initialization/without JavaScript: native horizontal scrolling, per-image fragment links, hidden inactive controls. If a fallback link is focused during initialization, move focus to the named viewport before hiding links.
 - **Shared controls:** publication panels load only on About. Preserve starfield/native record button; playback restoration is source-scoped and never autoplays.
-- **Backgrounds:** files/output settings unchanged. Image-derived 30px blur remains until low-priority full images decode, then fade in over 800 ms. Failures retain previews; reduced motion skips fading; without JavaScript, show full backgrounds. URLs are defined once in HTML/CSS, never restored from session storage.
+- **Backgrounds:** files/output settings unchanged. On initial entry, the 30px blurred preview remains until the low-priority full image decodes, then the full image fades in over 800 ms. Same-origin navigation and history traversal show the full background directly without replaying the fade. Failures retain previews; reduced motion skips fading; without JavaScript, show full backgrounds. URLs are defined once in HTML/CSS, never restored from session storage.
 
 ## References
 

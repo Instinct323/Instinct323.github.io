@@ -22,12 +22,32 @@ const sections = layoutCfg.sectionOrder;
   shell="home"
   contentWidth={layoutCfg.contentWidth}
 >
+  <script is:inline slot="head">
+    (() => {
+      const root = document.documentElement;
+      const navigation = performance.getEntriesByType('navigation')[0];
+      let hasEntered = navigation?.type === 'back_forward'
+        || (document.referrer && new URL(document.referrer).origin === location.origin);
+
+      try {
+        hasEntered ||= sessionStorage.getItem('home-entered') === 'true';
+        sessionStorage.setItem('home-entered', 'true');
+      } catch {
+        // Storage may be disabled; same-site returns still skip the entrance.
+      }
+
+      if (hasEntered || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+      window.setTimeout(() => delete root.dataset.homeEntrance, 950);
+      window.addEventListener('pageshow', (event) => {
+        if (event.persisted) delete root.dataset.homeEntrance;
+      });
+      root.dataset.homeEntrance = 'true';
+    })();
+  </script>
   <script is:inline set:html={imageViewportBootstrap} />
   <section class="home-page">
-    <div class="background-decor">
-      <div class="blob blob-1"></div>
-      <div class="blob blob-2"></div>
-    </div>
+    <div class="background-decor" aria-hidden="true"></div>
     
       <div class:list={[
         'editorial-layout',
@@ -74,44 +94,17 @@ const sections = layoutCfg.sectionOrder;
     flex-direction: column;
   }
 
-  /* Subtle, non-animated gradient blobs sit behind the page content. */
+  /* Home-only shading preserves the nebula at the edges and quiets the title area. */
   .background-decor {
     position: absolute;
     inset: 0;
     overflow: hidden;
     pointer-events: none;
     z-index: 0;
-  }
-
-  .blob {
-    position: absolute;
-    border-radius: 50%;
-    filter: blur(100px);
-    opacity: 0;
-    animation: fadeIn 1.5s ease-out forwards;
-  }
-
-  .blob-1 {
-    top: -20%;
-    right: -15%;
-    width: 55vw;
-    height: 55vw;
-    background: radial-gradient(ellipse at center, rgba(59, 130, 246, 0.12) 0%, transparent 70%);
-    animation-delay: 0.2s;
-  }
-
-  .blob-2 {
-    bottom: -25%;
-    left: -20%;
-    width: 65vw;
-    height: 65vw;
-    background: radial-gradient(ellipse at center, rgba(30, 64, 175, 0.08) 0%, transparent 70%);
-    animation-delay: 0.4s;
-  }
-
-  @keyframes fadeIn {
-    from { opacity: 0; }
-    to { opacity: 1; }
+    background:
+      radial-gradient(ellipse 37% 31% at 50% 26%, #070e24ec, transparent),
+      linear-gradient(115deg, #15265255, #120d2540 50%, #02091988),
+      linear-gradient(transparent 50%, #080d21aa);
   }
 
   /* Grid-based page layout. */
@@ -149,6 +142,39 @@ const sections = layoutCfg.sectionOrder;
     min-height: 0;
     display: flex;
     align-items: center;
+  }
+
+  /* Default content stays visible; only a fresh, motion-enabled visit opts in. */
+  @media (prefers-reduced-motion: no-preference) {
+    :global(html[data-home-entrance]) .hero-section {
+      animation: home-title-arrive 580ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    :global(html[data-home-entrance]) .carousel-section {
+      animation: home-carousel-arrive 650ms 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+  }
+
+  @keyframes home-title-arrive {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes home-carousel-arrive {
+    from {
+      opacity: 0;
+      transform: translateY(18px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
   }
 
   /* Desktop: header offset matches sticky header height. */
@@ -190,6 +216,13 @@ const sections = layoutCfg.sectionOrder;
 
   /* Mobile: tighter spacing and padding. */
   @media (max-width: 767px) {
+    .background-decor {
+      background:
+        radial-gradient(ellipse 75% 30% at 50% 24%, #070e24ec, transparent),
+        linear-gradient(115deg, #15265255, #120d2540 50%, #02091988),
+        linear-gradient(transparent 50%, #080d21aa);
+    }
+
     .editorial-layout {
       padding: calc(var(--header-height) + var(--space-section-sm)) var(--space-page-x) var(--space-section-md);
       gap: var(--space-stack-md);

@@ -8,6 +8,7 @@
   overflow: visible;
   padding: var(--space-section-sm) 0;
   touch-action: pan-y;
+  isolation: isolate;
 }
 
 .home-carousel .swiper-wrapper {
@@ -30,6 +31,27 @@
 
 .home-carousel .swiper-slide-active {
   opacity: 1;
+}
+
+/* Only the selected photo casts light. Its existing tiny inline preview keeps
+   the glow photographic, with no color sampling or additional downloads. */
+.home-carousel .swiper-slide::before {
+  content: "";
+  position: absolute;
+  inset: 5% -7% -9%;
+  z-index: 0;
+  border-radius: 50%;
+  background-image: var(--carousel-preview);
+  background-position: center;
+  background-size: cover;
+  filter: blur(32px) saturate(1.15);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-duration-lg) var(--motion-ease-smooth);
+}
+
+.home-carousel .swiper-slide-active::before {
+  opacity: 0.28;
 }
 
 /* Native scrolling remains usable while Swiper is pending or unavailable. */
@@ -91,15 +113,46 @@
 /* Slide media frame: 4:3 box with placeholder background and shadow. */
 .slide-media-frame {
   position: relative;
+  z-index: 1;
   width: 100%;
   aspect-ratio: 4 / 3;
   border-radius: var(--carousel-border-radius);
   overflow: hidden;
   background: var(--image-load-placeholder-bg);
   box-shadow:
-    0 12px 40px rgba(0, 0, 0, 0.25),
+    0 12px 32px rgba(0, 0, 0, 0.22),
     0 0 0 1px rgba(255, 255, 255, 0.06);
-  transition: all var(--motion-duration-lg) var(--motion-ease-smooth);
+  transition: filter var(--motion-duration-lg) var(--motion-ease-smooth),
+              box-shadow var(--motion-duration-lg) var(--motion-ease-smooth);
+}
+
+/* A quiet rim catches the light without washing out the photograph. */
+.slide-media-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16),
+              inset 0 -1px 0 rgba(0, 0, 0, 0.12);
+  opacity: 0.5;
+  pointer-events: none;
+  transition: opacity var(--motion-duration-lg) var(--motion-ease-smooth);
+}
+
+.home-carousel.swiper--initialized .swiper-slide:not(.swiper-slide-active) .slide-media-frame {
+  filter: blur(0.65px) brightness(0.72) saturate(0.76);
+}
+
+.home-carousel .swiper-slide-active .slide-media-frame {
+  box-shadow:
+    0 15px 26px #08071d99,
+    0 0 0 1px rgba(255, 255, 255, 0.13);
+}
+
+.home-carousel .swiper-slide-active .slide-media-frame::after {
+  opacity: 1;
 }
 
 .slide-media-frame img {
@@ -133,7 +186,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all var(--motion-duration-ui) var(--motion-ease-smooth);
+  transition: background-color var(--motion-duration-ui) var(--motion-ease-smooth),
+              border-color var(--motion-duration-ui) var(--motion-ease-smooth),
+              transform var(--motion-duration-ui) var(--motion-ease-smooth);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
 }
 
@@ -230,6 +285,19 @@
     border-radius: 16px;
   }
 
+  .home-carousel .swiper-slide::before {
+    inset: 8% -3% -5%;
+    filter: blur(20px);
+  }
+
+  .home-carousel .swiper-slide-active::before {
+    opacity: 0.18;
+  }
+
+  .home-carousel.swiper--initialized .swiper-slide:not(.swiper-slide-active) .slide-media-frame {
+    filter: brightness(0.86) saturate(0.88);
+  }
+
   .nav-arrow {
     display: none;
   }
@@ -240,6 +308,27 @@
 
   .indicator-progress {
     width: 48px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-carousel .swiper-wrapper,
+  .home-carousel .swiper-slide,
+  .home-carousel .swiper-slide::before,
+  .home-carousel .slide-media-frame,
+  .home-carousel .slide-media-frame::after,
+  .home-carousel .slide-media-frame img,
+  .home-carousel .nav-arrow,
+  .home-carousel .indicator-progress-fill {
+    transition: none !important;
+  }
+
+  .home-carousel .swiper-slide-active .slide-media-frame img {
+    transform: none;
+  }
+
+  .home-carousel.swiper--initialized .swiper-slide:not(.swiper-slide-active) .slide-media-frame {
+    filter: none;
   }
 }
 

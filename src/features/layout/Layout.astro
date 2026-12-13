@@ -70,6 +70,10 @@ const starfieldConfig = siteConfig.effects.starfield;
     <script is:inline>
       (() => {
         if (document.querySelector('.site-frame')?.hasAttribute('data-background-preview')) return;
+        // Keep the shared background visible instead of replaying the cold-load fade.
+        if (document.referrer && new URL(document.referrer).origin === location.origin) return;
+        if (performance.getEntriesByType('navigation')[0]?.type === 'back_forward') return;
+
         document.documentElement.dataset.backgroundPreview = 'true';
 
         const initializeBackground = () => {

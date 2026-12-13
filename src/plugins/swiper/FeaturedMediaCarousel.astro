@@ -36,6 +36,8 @@ const slideWidthDesktop = visual.slideWidth.desktop;
 const slideWidthTablet = visual.slideWidth.tablet;
 const slideWidthMobile = visual.slideWidth.mobile;
 const inactiveOpacity = clamp(visual.inactiveOpacity, 0, 1);
+// Reuse the existing inline placeholders as light sources; no extra image requests.
+const slidePreviews = await Promise.all(slides.map(slide => generateImagePreview(slide.path, 24)));
 
 const prevIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>`;
 const nextIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>`;
@@ -62,17 +64,18 @@ const nextIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"
       ))}
     </nav>
     <div id="featured-carousel-viewport" class="swiper-wrapper" data-testid="carousel-viewport" tabindex="-1" role="region" aria-label={settings.ariaLabel}>
-      {slides.map(async (slide, index) => (
+      {slides.map((slide, index) => (
         <div
           class="swiper-slide"
           id={`featured-carousel-slide-${index + 1}`}
           data-testid={`carousel-slide-${index}`}
           aria-label={`Slide ${index + 1} of ${totalSlides}`}
+          style={{ '--carousel-preview': `url("${slidePreviews[index]}")` }}
         >
           <div class="slide-media-frame">
             <ImageFrame
               placeholderEffectName={placeholderEffectName}
-              preview={await generateImagePreview(slide.path, 24)}
+              preview={slidePreviews[index]}
             >
               <Photo
                 image={slide}

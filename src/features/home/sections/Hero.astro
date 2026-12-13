@@ -84,8 +84,43 @@ const deckItems: DeckItem[] = settings.deckFields.flatMap((field: HomepageHeroDe
     align-items: center;
   }
 
+  .eyebrow-accent {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1.125rem;
+    max-width: 100%;
+    color: #d3e6ff;
+    letter-spacing: 0.24em;
+    text-shadow: 0 1px 12px rgba(7, 14, 36, 0.7);
+  }
+
+  .eyebrow-accent::before,
+  .eyebrow-accent::after {
+    content: '';
+    flex: 0 0 54px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(211, 230, 255, 0.65));
+  }
+
+  .eyebrow-accent::after {
+    transform: scaleX(-1);
+  }
+
   .title-accent {
-    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+    color: #edf5ff;
+  }
+
+  @supports (background-clip: text) or (-webkit-background-clip: text) {
+    .title-accent {
+      /* Extend the gradient past descenders without moving the deck. */
+      padding-bottom: 0.16em;
+      margin-bottom: calc(var(--space-stack-sm) - 0.16em);
+      background: linear-gradient(165deg, #ffffff 12%, #f0f6ff 45%, #cedfff 90%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
   }
 
   .deck {
@@ -93,7 +128,8 @@ const deckItems: DeckItem[] = settings.deckFields.flatMap((field: HomepageHeroDe
     font-size: 1.0625rem;
     font-weight: 400;
     line-height: 1.7;
-    color: rgba(255, 255, 255, 0.75);
+    color: #deebff;
+    text-shadow: 0 1px 10px rgba(7, 14, 36, 0.8);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -139,9 +175,17 @@ const deckItems: DeckItem[] = settings.deckFields.flatMap((field: HomepageHeroDe
     }
 
     .title-accent {
-      margin-bottom: var(--space-stack-sm);
       font-size: clamp(2.2rem, 12vw, 2.8rem);
       line-height: 1.06;
+    }
+
+    .eyebrow-accent {
+      gap: 0.625rem;
+    }
+
+    .eyebrow-accent::before,
+    .eyebrow-accent::after {
+      flex-basis: 1rem;
     }
 
     .deck {
@@ -152,6 +196,13 @@ const deckItems: DeckItem[] = settings.deckFields.flatMap((field: HomepageHeroDe
 
     .hero-actions:not(:empty) {
       margin-top: 0;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .title-accent {
+      background: none;
+      -webkit-text-fill-color: currentColor;
     }
   }
 </style>
