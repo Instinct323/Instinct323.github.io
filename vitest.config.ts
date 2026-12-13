@@ -14,5 +14,10 @@ export default defineConfig({
     environment: 'node',
     reporters: ['minimal'],
     silent: true,
+    server: {
+      deps: {
+        inline: ['astro', '@astrojs/runtime'],
+      },
+    },
   },
 });
