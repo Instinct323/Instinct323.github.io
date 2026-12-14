@@ -28,7 +28,7 @@ const validLinks = (links ?? []).filter((link) => link.value && link.value.trim(
         }
         return (
           <a
-            class="pill link-pill"
+            class="pill link-pill glass-interactive glass-glow"
             data-link-key={link.key}
             href={link.value}
             target="_blank"
@@ -53,6 +53,10 @@ const validLinks = (links ?? []).filter((link) => link.value && link.value.trim(
   .links-scroll {
     display: flex;
     gap: 0.5rem;
+    /* Keep the sticky footprint; inset focus rings without widening the page. */
+    padding-block: 1rem;
+    padding-inline: 5px;
+    margin-block: -1rem;
     overflow-x: auto;
     flex-wrap: nowrap;
     -webkit-overflow-scrolling: touch;
@@ -60,28 +64,6 @@ const validLinks = (links ?? []).filter((link) => link.value && link.value.trim(
   .link-pill {
     gap: 0.375rem;
     white-space: nowrap;
-  }
-
-  .links-section:global([data-publication-cue])
-    .link-pill[data-link-key="alphaxiv" i]:not(:hover):not(:focus-visible) {
-    background: var(--pill-hover-bg);
-    animation: alphaxiv-breathe 2.4s ease-in-out infinite;
-  }
-
-  @keyframes alphaxiv-breathe {
-    0%, 100% {
-      background: var(--glass-bg);
-    }
-    50% {
-      background: var(--pill-hover-bg);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .links-section:global([data-publication-cue])
-      .link-pill[data-link-key="alphaxiv" i]:not(:hover):not(:focus-visible) {
-      animation: none;
-    }
   }
 
   .pill-icon {

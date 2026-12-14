@@ -1,6 +1,34 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { initRecordControl } from '~/app/music/record-control';
+import { initRecordControl, readBassIntensity } from '~/app/music/record-control';
+
+const music = {
+  prob: 0.5, fftSize: 2048, frequencyHz: { min: 40, max: 200 }, averageMs: 1000, releaseMs: 200,
+};
+
+function mockAudioAnalysis() {
+  const spectrum = new Uint8Array(1024);
+  const analyser = {
+    fftSize: 0,
+    frequencyBinCount: spectrum.length,
+    smoothingTimeConstant: 1,
+    getByteFrequencyData: vi.fn((bins: Uint8Array) => bins.set(spectrum)),
+    disconnect: vi.fn(),
+  };
+  const source = { connect: vi.fn(), disconnect: vi.fn() };
+  const context = {
+    state: 'running',
+    sampleRate: 48000,
+    destination: {},
+    createAnalyser: vi.fn(() => analyser),
+    createMediaElementSource: vi.fn(() => source),
+    resume: vi.fn().mockResolvedValue(undefined),
+    close: vi.fn().mockResolvedValue(undefined),
+  };
+  const AudioContext = vi.fn(function () { return context; });
+  vi.stubGlobal('AudioContext', AudioContext);
+  return { AudioContext, context, source, analyser, spectrum };
+}
 
 describe('record progress and native button control', () => {
   let audio: HTMLAudioElement;
@@ -10,6 +38,7 @@ describe('record progress and native button control', () => {
   let listeners: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
+    vi.stubGlobal('AudioContext', undefined);
     sessionStorage.clear();
     document.body.innerHTML = `<div data-record-control
       data-record-src="/music/current.ogg" data-record-type='audio/ogg; codecs="vorbis"'>
@@ -49,12 +78,14 @@ describe('record progress and native button control', () => {
   });
 
   afterEach(() => {
+    window.dispatchEvent(new PageTransitionEvent('pagehide'));
     for (const [event, listener] of listeners.mock.calls) {
       if (event === 'pagehide' || event === 'load') {
         window.removeEventListener(event, listener as EventListener);
       }
     }
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     sessionStorage.clear();
     document.body.innerHTML = '';
   });
@@ -155,6 +186,33 @@ describe('record progress and native button control', () => {
     expect(audio.play).not.toHaveBeenCalled();
     expect(button.getAttribute('type')).toBe('button');
     expect(button.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it.each(['not-a-time', 'Infinity', '-1'])('ignores invalid stored progress %s', (storedTime) => {
+    sessionStorage.setItem(key, storedTime);
+    initRecordControl();
+
+    expect(audio.currentTime).toBe(0);
+    expect(audio.preload).toBe('none');
+    expect(sessionStorage.getItem(key)).toBe(storedTime);
+  });
+
+  it.each(['120', '121'])('clears stored progress at or beyond duration: %s', (storedTime) => {
+    sessionStorage.setItem(key, storedTime);
+    initRecordControl();
+
+    expect(audio.currentTime).toBe(0);
+    expect(sessionStorage.getItem(key)).toBeNull();
+  });
+
+  it.each(['recordSrc', 'recordType'])('does not mount audio when %s is missing', (attribute) => {
+    delete document.querySelector<HTMLElement>('[data-record-control]')!.dataset[attribute];
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    initRecordControl();
+
+    expect(document.querySelector('audio')).toBeNull();
+    expect(audio.canPlayType).not.toHaveBeenCalled();
+    expect(console.warn).toHaveBeenCalledWith('Record control markup is incomplete.');
   });
 
   it('saves on pause and pagehide, and clears only its own progress on ending', () => {
@@ -272,5 +330,159 @@ describe('record progress and native button control', () => {
     initRecordControl();
     expect(button.disabled).toBe(true);
     expect(status.textContent).toBe('Music unavailable: unsupported format');
+  });
+
+  it('creates analysis only on a play click and reuses its graph across pauses and outlet changes', () => {
+    const { AudioContext, context, source, analyser } = mockAudioAnalysis();
+    context.state = 'suspended';
+    initRecordControl();
+    expect(readBassIntensity(music)).toBeNull();
+    expect(AudioContext).not.toHaveBeenCalled();
+    button.click();
+    expect(AudioContext).toHaveBeenCalledOnce();
+    expect(context.createMediaElementSource).toHaveBeenCalledExactlyOnceWith(audio);
+    expect(source.connect.mock.calls).toEqual([[context.destination], [analyser]]);
+    expect(context.resume).toHaveBeenCalledOnce();
+    expect(audio.play).toHaveBeenCalledOnce();
+    Object.assign(audio, { paused: false });
+    button.click();
+    initRecordControl();
+    button.click();
+    expect(AudioContext).toHaveBeenCalledOnce();
+    expect(context.createMediaElementSource).toHaveBeenCalledOnce();
+    expect(audio.play).toHaveBeenCalledTimes(2);
+  });
+
+  it('responds to rising bass, decays on sustained notes and ignores treble', () => {
+    const { spectrum, analyser } = mockAudioAnalysis();
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+    initRecordControl();
+    button.click();
+    Object.assign(audio, { paused: false });
+    spectrum.fill(255, 100);
+    expect(readBassIntensity(music)).toBe(0);
+    spectrum.fill(255, 2, 9); // 46.875–187.5 Hz at 48 kHz / 2048.
+    expect(readBassIntensity(music)).toBe(1);
+    expect(analyser.smoothingTimeConstant).toBe(0);
+    clock.mockReturnValue(200);
+    expect(readBassIntensity(music)).toBeCloseTo(Math.exp(-1));
+    spectrum.fill(0);
+    clock.mockReturnValue(400);
+    expect(readBassIntensity(music)).toBeCloseTo(Math.exp(-2));
+    clock.mockReturnValue(500);
+    spectrum.fill(128, 2, 9);
+    expect(readBassIntensity(music)).toBeCloseTo(1 / (2 - Math.exp(-0.1)));
+    audio.pause();
+    expect(readBassIntensity(music)).toBeNull();
+    Object.assign(audio, { paused: false });
+    spectrum.fill(0);
+    expect(readBassIntensity(music)).toBe(0);
+  });
+
+  it('uses the configured FFT, frequency band, averaging and release times', () => {
+    const { spectrum, analyser } = mockAudioAnalysis();
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+    const settings = { prob: 1, fftSize: 1024, frequencyHz: { min: 220, max: 240 }, averageMs: 500, releaseMs: 100 };
+    initRecordControl();
+    button.click();
+    Object.assign(audio, { paused: false });
+    spectrum[4] = 255;
+    expect(readBassIntensity(settings)).toBe(0);
+    expect(analyser.fftSize).toBe(1024);
+    clock.mockReturnValue(500);
+    spectrum[5] = 255;
+    const attack = 1 / (2 - Math.exp(-1));
+    expect(readBassIntensity(settings)).toBeCloseTo(attack);
+    clock.mockReturnValue(600);
+    expect(readBassIntensity(settings)).toBeCloseTo(attack * Math.exp(-1));
+  });
+
+  it('returns null while unavailable, ended or detached without sampling', () => {
+    const { context, analyser, spectrum } = mockAudioAnalysis();
+    initRecordControl();
+    button.click();
+    spectrum.fill(255);
+    expect(readBassIntensity(music)).toBeNull();
+    Object.assign(audio, { paused: false });
+    context.state = 'suspended';
+    expect(readBassIntensity(music)).toBeNull();
+    context.state = 'running';
+    Object.assign(audio, { ended: true });
+    expect(readBassIntensity(music)).toBeNull();
+    Object.assign(audio, { ended: false });
+    audio.remove();
+    expect(readBassIntensity(music)).toBeNull();
+    expect(analyser.getByteFrequencyData).not.toHaveBeenCalled();
+  });
+
+  it('keeps playback working when Web Audio is absent', () => {
+    initRecordControl();
+    button.click();
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(readBassIntensity(music)).toBeNull();
+    expect(status.textContent).toBe('Music paused');
+  });
+
+  it('keeps playback working when context construction throws', () => {
+    const { AudioContext } = mockAudioAnalysis();
+    AudioContext.mockImplementation(() => { throw new Error('unavailable'); });
+    initRecordControl();
+    button.click();
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(readBassIntensity(music)).toBeNull();
+  });
+
+  it('retains the direct playback route when the optional analyser connection fails', () => {
+    const { context, source } = mockAudioAnalysis();
+    source.connect.mockImplementationOnce(() => {}).mockImplementationOnce(() => {
+      throw new Error('analysis unavailable');
+    });
+    initRecordControl();
+    button.click();
+    expect(source.connect).toHaveBeenNthCalledWith(1, context.destination);
+    expect(context.close).not.toHaveBeenCalled();
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(readBassIntensity(music)).toBeNull();
+  });
+
+  it('closes a failed setup and still attempts native playback', () => {
+    const { context } = mockAudioAnalysis();
+    context.createMediaElementSource.mockImplementation(() => { throw new Error('unavailable'); });
+    initRecordControl();
+    button.click();
+    expect(context.close).toHaveBeenCalledOnce();
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(readBassIntensity(music)).toBeNull();
+    button.click();
+    expect(context.createMediaElementSource).toHaveBeenCalledOnce();
+  });
+
+  it('does not interrupt playback when resume rejects', async () => {
+    const { context } = mockAudioAnalysis();
+    context.state = 'suspended';
+    context.resume.mockRejectedValue(new Error('blocked'));
+    initRecordControl();
+    button.click();
+    await Promise.resolve();
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(readBassIntensity(music)).toBeNull();
+  });
+
+  it('preserves the graph in bfcache and disconnects it on final pagehide while saving progress', () => {
+    const { context, source, analyser, spectrum } = mockAudioAnalysis();
+    initRecordControl();
+    button.click();
+    Object.assign(audio, { paused: false });
+    audio.currentTime = 24;
+    spectrum.fill(255);
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+    expect(context.close).not.toHaveBeenCalled();
+    expect(readBassIntensity(music)).toBe(1);
+    window.dispatchEvent(new PageTransitionEvent('pagehide'));
+    expect(sessionStorage.getItem(key)).toBe('24');
+    expect(source.disconnect).toHaveBeenCalledOnce();
+    expect(analyser.disconnect).toHaveBeenCalledOnce();
+    expect(context.close).toHaveBeenCalledOnce();
+    expect(readBassIntensity(music)).toBeNull();
   });
 });

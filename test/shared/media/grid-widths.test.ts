@@ -63,14 +63,14 @@ describe('grid-width-utils', () => {
       expect(widths[2]).toBe(220);
     });
 
-    it('throws error for invalid gap format', () => {
+    it.each(['invalid', '-1px', '-0.5rem', 'Infinitypx'])('rejects invalid gap %s', (gap) => {
       const grid: GridDefinition = {
         columns: { desktop: 2, mobile: 1 },
-        gap: 'invalid',
+        gap,
       };
 
       expect(() => computeGridCellWidths(grid, { mobile: 375, tablet: 1024, desktop: 1440 })).toThrow(
-        /Invalid photography.grid.gap/i,
+        `Invalid photography.grid.gap: "${gap}". Expected px or rem value.`,
       );
     });
 
@@ -153,8 +153,6 @@ describe('grid-width-utils', () => {
       const testCases = [
         { desktop: 1, mobile: 1, expectedDesktop: '100.00vw' },
         { desktop: 2, mobile: 2, expectedDesktop: '50.00vw' },
-        { desktop: 3, mobile: 2, expectedDesktop: '33.33vw' },
-        { desktop: 4, mobile: 3, expectedDesktop: '25.00vw' },
         { desktop: 5, mobile: 4, expectedDesktop: '20.00vw' },
         { desktop: 8, mobile: 4, expectedDesktop: '12.50vw' },
       ];

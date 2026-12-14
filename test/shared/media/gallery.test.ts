@@ -4,16 +4,21 @@ import { loadContentImageResolved } from '~/shared/media/image';
 import type { ContentImageOptions } from '~/shared/media/types';
 
 vi.mock('~/shared/media/sources', () => ({
-  CONTENT_IMAGE_MODULES: Object.fromEntries([
-    'photography/2-travel/10-Zoo/1.jpg',
-    'about/avatar.jpg',
-    'photography/0-collection/10.jpg',
-    'photography/2-travel/2-City/2.jpg',
-    'photography/0-collection/2.jpg',
-    'photography/2-travel/2-City/1.jpg',
-  ].map((path) => [`/content/${path}`, {
-    default: { src: `/${path}`, width: 1000, height: 750, format: 'jpg' },
-  }])),
+  CONTENT_IMAGE_MODULES: {
+    ...Object.fromEntries([
+      'photography/2-travel/10-Zoo/1.jpg',
+      'about/avatar.jpg',
+      'photography/0-collection/10.jpg',
+      'photography/2-travel/2-City/2.jpg',
+      'photography/0-collection/2.jpg',
+      'photography/2-travel/2-City/1.jpg',
+    ].map((path) => [`/content/${path}`, {
+      default: { src: `/${path}`, width: 1000, height: 750, format: 'jpg' },
+    }])),
+    '/content/photography/0-collection/null.jpg': null,
+    '/content/photography/0-collection/primitive.jpg': 'not an image module',
+    '/content/photography/0-collection/missing-export.jpg': {},
+  },
 }));
 
 describe('gallery grouping', () => {
@@ -37,7 +42,7 @@ describe('gallery grouping', () => {
     expect({ image, grid }).toEqual(original);
   });
 
-  it('preserves natural category, album and image order and excludes other content', () => {
+  it('preserves natural category, album and image order and excludes other content and malformed modules', () => {
     const options = { format: 'webp', quality: 95, sizes: '33.33vw', widths: [480] };
     const loadImage = vi.fn(loadContentImageResolved);
     const categories = loadMediaTreeFromGallery(options, loadImage);

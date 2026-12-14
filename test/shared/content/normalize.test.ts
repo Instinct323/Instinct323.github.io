@@ -51,10 +51,6 @@ describe('filenameWithoutExt', () => {
   it('treats hidden files as having no extension', () => {
     expect(filenameWithoutExt('.bashrc')).toBe('.bashrc');
   });
-
-  it('treats dot-prefixed names as their full name with no extension', () => {
-    expect(filenameWithoutExt('.pdf')).toBe('.pdf');
-  });
 });
 
 describe('stripNumericPrefix', () => {

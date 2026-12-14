@@ -1,0 +1,153 @@
+/* Interpolate colors, not the gradient image. */
+@property --interaction-surface-top {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: rgb(255 255 255 / 0.45);
+}
+
+@property --interaction-surface-bottom {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: rgb(255 255 255 / 0.45);
+}
+
+.glass-interactive {
+  --interaction-surface-top: var(--glass-bg);
+  --interaction-surface-bottom: var(--glass-bg);
+  --interaction-press-scale: 0.97;
+  --interaction-shadow-blur: 8px;
+  --interaction-inset-blur: 3px;
+  transition-property: --interaction-surface-top, --interaction-surface-bottom, box-shadow, transform;
+  transition-duration: 220ms;
+  transition-timing-function: var(--motion-ease-smooth);
+}
+
+/* Outrank surface shorthands regardless of stylesheet order. */
+.glass-interactive,
+.pill.glass-interactive,
+.card.glass-interactive {
+  background: linear-gradient(to bottom, var(--interaction-surface-top), var(--interaction-surface-bottom));
+}
+
+.glass-interactive:where([aria-current='page'], [aria-current='location']) {
+  --interaction-surface-top: rgb(248 250 252 / 0.92);
+  --interaction-surface-bottom: rgb(248 250 252 / 0.8);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.85),
+    inset 0 1px 1px rgb(255 255 255 / 0.85),
+    0 2px var(--interaction-shadow-blur) rgb(24 35 50 / 0.1);
+  transition-duration: 240ms;
+}
+
+/* Exclude touch-only devices, not headless mice with unknown capabilities. */
+@media not (any-pointer: coarse), (any-hover: hover) {
+  .glass-interactive:hover:where(:not([aria-current='page'], [aria-current='location'])) {
+    --interaction-surface-top: rgb(255 255 255 / 0.78);
+    --interaction-surface-bottom: rgb(255 255 255 / 0.6);
+    box-shadow:
+      inset 0 1px 1px rgb(255 255 255 / 0.75),
+      inset 0 -1px 1px rgb(255 255 255 / 0.25),
+      0 3px var(--interaction-shadow-blur) rgb(24 35 50 / 0.18);
+    transform: translateY(-1px);
+    transition-duration: 180ms, 180ms, 180ms, 150ms;
+    transition-delay: 0ms, 0ms, 0ms, 30ms;
+  }
+
+  .glass-interactive:hover:where([aria-current='page'], [aria-current='location']) {
+    box-shadow:
+      inset 0 0 0 1px rgb(255 255 255 / 0.85),
+      inset 0 1px 1px white,
+      0 2px var(--interaction-shadow-blur) rgb(24 35 50 / 0.1);
+  }
+}
+
+/* Last among states, with equal specificity: selected items press normally. */
+.glass-interactive:active {
+  --interaction-surface-top: rgb(242 244 247 / 0.52);
+  --interaction-surface-bottom: rgb(242 244 247 / 0.58);
+  box-shadow:
+    inset 0 2px var(--interaction-inset-blur) rgb(24 35 50 / 0.2),
+    inset 0 -1px 1px rgb(255 255 255 / 0.65),
+    0 1px 2px rgb(24 35 50 / 0.08);
+  transform: translateY(0) scale(var(--interaction-press-scale));
+  transition-duration: 85ms;
+  transition-delay: 0ms;
+}
+
+.glass-interactive:focus-visible {
+  outline: 2px solid var(--link-accent);
+  outline-offset: 3px;
+}
+
+/* Keep the host class when toggling data-glow so the light can fade out.
+   The decorative layer leaves content, layout and focus styles untouched. */
+:where(.glass-glow) {
+  position: relative;
+  isolation: isolate;
+}
+
+:where(.glass-glow)::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    linear-gradient(168deg, rgb(255 255 255 / 0.95), transparent 40%),
+    radial-gradient(ellipse at bottom right, rgb(75 131 255 / 0.22), transparent 74%),
+    rgb(70 126 255 / 0.09);
+  box-shadow:
+    inset 0 1px 1px white,
+    inset 0 -1px 2px rgb(60 116 255 / 0.5),
+    0 0 0 1.25px rgb(57 116 255 / 0.9),
+    0 0 9px 2px rgb(48 111 255 / 0.5),
+    0 0 24px 5px rgb(50 117 255 / 0.32),
+    0 4px 16px color-mix(in srgb, var(--link-accent) 20%, transparent);
+  filter: opacity(0);
+  transition: filter var(--motion-duration-lg) var(--motion-ease-smooth);
+  animation: glass-glow-breathe 3.6s ease-in-out infinite paused;
+}
+
+:where(.glass-glow[data-glow])::after {
+  filter: opacity(1);
+  animation-play-state: running;
+}
+
+/* Keep hover steady, including while the active cue fades away. */
+@media not (any-pointer: coarse), (any-hover: hover) {
+  :where(.glass-glow:hover)::after {
+    animation: none;
+    opacity: 1;
+  }
+}
+
+/* Press uses the shared inset light instead of stacking it with the cue. */
+:where(.glass-glow:active)::after {
+  filter: opacity(0);
+  animation: none;
+  transition-duration: 85ms;
+}
+
+@keyframes glass-glow-breathe {
+  0%, 100% {
+    opacity: 0.1;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass-interactive,
+  .glass-interactive:is(:hover, :active) {
+    transition: none;
+    transform: none;
+  }
+
+  :where(.glass-glow)::after {
+    animation: none;
+    transition: none;
+    opacity: 1;
+  }
+}

@@ -12,6 +12,7 @@ import { resolveLayoutSeo } from './seo';
 import { buildShellStyle, type Shell, type ContentWidth } from './shell';
 import './shell.css';
 import '~/shared/styles/tokens.css';
+import '~/shared/styles/glow.css';
 
 interface Props {
   title?: string;
@@ -36,10 +37,7 @@ const {
 const siteMetadata = siteConfig.metadata;
 const musicConfig = resolveMusicConfig(siteConfig.music);
 
-if (!Astro.site) {
-  throw new Error('Astro.site is missing. Check metadata.siteUrl in content/config.jsonc and site in astro.config.mjs.');
-}
-const siteUrl = Astro.site;
+const siteUrl = new URL(siteMetadata.siteUrl);
 
 const {
   resolvedTitle,

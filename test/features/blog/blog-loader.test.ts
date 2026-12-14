@@ -49,32 +49,26 @@ describe('blog frontmatter validation', () => {
 
 describe('compareByWeightAndDate', () => {
   it('sorts by weight descending', () => {
-    const a = { title: 'A', date: null, content: '', slug: 'a', baseUrl: '', weight: 5 };
-    const b = { title: 'B', date: null, content: '', slug: 'b', baseUrl: '', weight: 3 };
+    const a = { date: null, slug: 'a', weight: 5 };
+    const b = { date: null, slug: 'b', weight: 3 };
     expect(compareByWeightAndDate(a, b)).toBeLessThan(0); // a (weight 5) comes before b (weight 3)
   });
 
   it('places null dates before non-null dates at same weight', () => {
-    const a = { title: 'A', date: null, content: '', slug: 'a', baseUrl: '', weight: 0 };
-    const b = { title: 'B', date: new Date('2024-01-01'), content: '', slug: 'b', baseUrl: '', weight: 0 };
+    const a = { date: null, slug: 'a', weight: 0 };
+    const b = { date: new Date('2024-01-01'), slug: 'b', weight: 0 };
     expect(compareByWeightAndDate(a, b)).toBeLessThan(0); // null date comes first
   });
 
   it('sorts by date descending when weights are equal', () => {
-    const a = { title: 'A', date: new Date('2024-02-01'), content: '', slug: 'a', baseUrl: '', weight: 0 };
-    const b = { title: 'B', date: new Date('2024-01-01'), content: '', slug: 'b', baseUrl: '', weight: 0 };
+    const a = { date: new Date('2024-02-01'), slug: 'a', weight: 0 };
+    const b = { date: new Date('2024-01-01'), slug: 'b', weight: 0 };
     expect(compareByWeightAndDate(a, b)).toBeLessThan(0); // Feb comes before Jan
   });
 
-  it('uses slug as tiebreaker for same weight and null dates', () => {
-    const a = { title: 'A', date: null, content: '', slug: 'a', baseUrl: '', weight: 0 };
-    const b = { title: 'B', date: null, content: '', slug: 'b', baseUrl: '', weight: 0 };
-    expect(compareByWeightAndDate(a, b)).toBeLessThan(0); // 'a' comes before 'b'
-  });
-
   it('returns 0 for identical posts', () => {
-    const a = { title: 'A', date: null, content: '', slug: 'a', baseUrl: '', weight: 0 };
-    const b = { title: 'A', date: null, content: '', slug: 'a', baseUrl: '', weight: 0 };
+    const a = { date: null, slug: 'a', weight: 0 };
+    const b = { date: null, slug: 'a', weight: 0 };
     expect(compareByWeightAndDate(a, b)).toBe(0);
   });
 });

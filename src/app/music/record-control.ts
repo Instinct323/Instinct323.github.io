@@ -1,7 +1,71 @@
+import type { MeteorEffectConfig } from '../background/types';
+
 const RECORD_CONTROL_SELECTOR = '[data-record-control]';
 const RECORD_BUTTON_SELECTOR = '[data-record-button]';
 const RECORD_STATUS_SELECTOR = '[data-record-status]';
 const PROGRESS_SAVE_INTERVAL_MS = 5000;
+
+interface BassAnalysis {
+  audio: HTMLAudioElement;
+  context: AudioContext;
+  analyser: AnalyserNode;
+  spectrum?: BassSpectrum;
+}
+
+interface BassSpectrum {
+  bins: Uint8Array<ArrayBuffer>;
+  previous: Uint8Array<ArrayBuffer>;
+  first: number;
+  last: number;
+  average: number;
+  intensity: number;
+  lastRead: number;
+}
+
+let bassAnalysis: BassAnalysis | undefined;
+
+/** Null means no active analysis; zero means no low-frequency attack. */
+export function readBassIntensity(config: MeteorEffectConfig['music']): number | null {
+  const analysis = bassAnalysis;
+  if (!analysis) {
+    return null;
+  }
+
+  const { audio, context, analyser } = analysis;
+  if (audio.paused || audio.ended || !audio.isConnected || context.state !== 'running') {
+    analysis.spectrum = undefined;
+    return null;
+  }
+
+  const now = performance.now();
+  if (!analysis.spectrum) {
+    analyser.fftSize = config.fftSize;
+    const binWidth = context.sampleRate / config.fftSize;
+    analysis.spectrum = {
+      bins: new Uint8Array(analyser.frequencyBinCount),
+      previous: new Uint8Array(analyser.frequencyBinCount),
+      first: Math.ceil(config.frequencyHz.min / binWidth),
+      last: Math.min(analyser.frequencyBinCount - 1, Math.floor(config.frequencyHz.max / binWidth)),
+      average: 0, intensity: 0, lastRead: now,
+    };
+  }
+
+  const state = analysis.spectrum;
+  const { bins, previous, first, last } = state;
+  analyser.getByteFrequencyData(bins);
+  let flux = 0;
+  for (let bin = first; bin <= last; bin += 1) {
+    flux += Math.max(0, bins[bin] - previous[bin]);
+    previous[bin] = bins[bin];
+  }
+
+  const elapsed = now - state.lastRead;
+  state.average += (flux - state.average) * (1 - Math.exp(-elapsed / config.averageMs));
+  const attack = flux === 0 ? 0 : flux / (flux + state.average);
+  state.intensity = Math.max(attack, state.intensity * Math.exp(-elapsed / config.releaseMs));
+  state.lastRead = now;
+  return state.intensity;
+}
 
 interface RecordControlElements {
   control: HTMLElement;
@@ -46,10 +110,6 @@ function getRecordControlElements(root: ParentNode): RecordControlElements | nul
   return { control, audio, source, button, status };
 }
 
-function getStorageKey(source: HTMLSourceElement): string {
-  return `site-record-control-current-time-v1:${source.src}`;
-}
-
 function readStoredTime(storageKey: string): number | null {
   try {
     const rawTime = window.sessionStorage.getItem(storageKey);
@@ -85,18 +145,6 @@ function clearStoredTime(storageKey: string): void {
   }
 }
 
-function isWithinAudioRange(time: number, duration: number): boolean {
-  if (!Number.isFinite(time) || time < 0) {
-    return false;
-  }
-
-  if (!Number.isFinite(duration)) {
-    return true;
-  }
-
-  return time < duration;
-}
-
 function setControlState(
   elements: RecordControlElements,
   {
@@ -124,15 +172,6 @@ function setControlState(
   status.textContent = statusText;
 }
 
-function saveAudioProgress(audio: HTMLAudioElement, storageKey: string): void {
-  if (audio.ended) {
-    clearStoredTime(storageKey);
-    return;
-  }
-
-  writeStoredTime(storageKey, audio.currentTime);
-}
-
 function restoreAudioProgress(elements: RecordControlElements, storageKey: string): void {
   const { audio } = elements;
   const storedTime = readStoredTime(storageKey);
@@ -140,7 +179,7 @@ function restoreAudioProgress(elements: RecordControlElements, storageKey: strin
     return;
   }
 
-  if (!isWithinAudioRange(storedTime, audio.duration)) {
+  if (Number.isFinite(audio.duration) && storedTime >= audio.duration) {
     clearStoredTime(storageKey);
     return;
   }
@@ -155,10 +194,6 @@ function restoreAudioProgress(elements: RecordControlElements, storageKey: strin
   }
 }
 
-function canPlayConfiguredSource(audio: HTMLAudioElement, source: HTMLSourceElement): boolean {
-  return source.type !== '' && audio.canPlayType(source.type) !== '';
-}
-
 export function initRecordControl(root: ParentNode = document): void {
   const elements = getRecordControlElements(root);
   if (!elements) {
@@ -167,8 +202,8 @@ export function initRecordControl(root: ParentNode = document): void {
   elements.control.dataset.recordInitialized = 'true';
 
   const { audio, source, button } = elements;
-  const storageKey = getStorageKey(source);
-  if (!canPlayConfiguredSource(audio, source)) {
+  const storageKey = `site-record-control-current-time-v1:${source.src}`;
+  if (audio.canPlayType(source.type) === '') {
     setControlState(elements, {
       statusText: 'Music unavailable: unsupported format',
       ariaLabel: 'Music unavailable: unsupported format',
@@ -184,11 +219,43 @@ export function initRecordControl(root: ParentNode = document): void {
   let lastProgressSaveTime = 0;
   let loadFailed = false;
   let playAttempt = 0;
+  let analysisAttempted = false;
+  let context: AudioContext | undefined;
+  let mediaSource: MediaElementAudioSourceNode | undefined;
+  let analyser: AnalyserNode | undefined;
+
+  const prepareAnalysis = () => {
+    if (!analysisAttempted) {
+      analysisAttempted = true;
+      if (typeof window.AudioContext === 'function') {
+        try {
+          context = new AudioContext();
+          analyser = context.createAnalyser();
+          analyser.smoothingTimeConstant = 0;
+          mediaSource = context.createMediaElementSource(audio);
+          // Keep playback independent of the optional analysis branch.
+          mediaSource.connect(context.destination);
+          mediaSource.connect(analyser);
+          bassAnalysis = { audio, context, analyser };
+        } catch {
+          // Analysis must never prevent the native playback attempt.
+          if (context && !mediaSource) {
+            void context.close().catch(() => {});
+            context = undefined;
+          }
+        }
+      }
+    }
+
+    if (context?.state === 'suspended') {
+      void context.resume().catch(() => {});
+    }
+  };
 
   const saveProgress = () => {
-    if (!loadFailed && audio.readyState >= HTMLMediaElement.HAVE_METADATA) {
-      saveAudioProgress(audio, storageKey);
-    }
+    if (loadFailed || audio.readyState < HTMLMediaElement.HAVE_METADATA) return;
+    if (audio.ended) clearStoredTime(storageKey);
+    else writeStoredTime(storageKey, audio.currentTime);
   };
 
   const reportLoadFailure = () => {
@@ -209,6 +276,7 @@ export function initRecordControl(root: ParentNode = document): void {
 
     if (audio.paused) {
       const attempt = ++playAttempt;
+      prepareAnalysis();
       void audio.play().catch((e: unknown) => {
         // Reloading aborts the previous, potentially still pending play promise.
         if (attempt !== playAttempt) {
@@ -241,6 +309,9 @@ export function initRecordControl(root: ParentNode = document): void {
   });
 
   audio.addEventListener('pause', () => {
+    if (bassAnalysis?.audio === audio) {
+      bassAnalysis.spectrum = undefined;
+    }
     if (loadFailed) {
       return;
     }
@@ -271,7 +342,24 @@ export function initRecordControl(root: ParentNode = document): void {
   audio.addEventListener('error', reportLoadFailure);
   source.addEventListener('error', reportLoadFailure);
 
-  window.addEventListener('pagehide', saveProgress);
+  window.addEventListener('pagehide', (event) => {
+    saveProgress();
+    if (event.persisted) {
+      return;
+    }
+
+    if (bassAnalysis?.audio === audio) {
+      bassAnalysis = undefined;
+    }
+    mediaSource?.disconnect();
+    analyser?.disconnect();
+    if (context) {
+      void context.close().catch(() => {});
+    }
+    mediaSource = undefined;
+    analyser = undefined;
+    context = undefined;
+  });
 
   const preloadMetadata = () => {
     audio.preload = 'metadata';

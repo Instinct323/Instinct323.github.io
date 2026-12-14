@@ -1,347 +1,176 @@
 import { describe, expect, it } from 'vitest';
-import { resolveStarfieldEffectConfig } from '../../../src/app/background/config';
-import type { StarfieldEffectConfig } from '../../../src/app/background/types';
+import { resolveMeteorEffectConfig, resolveStarfieldEffectConfig } from '../../../src/app/background/config';
 
 describe('resolveStarfieldEffectConfig', () => {
-  const validConfig: StarfieldEffectConfig = {
+  const config = {
     enabled: true,
-    starDensity: 'medium',
-    starSize: { min: 1, max: 3 },
-    speedFactor: 0.5,
-    maxDistance: 120,
-    starColor: '#ffffff',
-    starOpacity: 0.8,
-    linkOpacity: 0.3,
-    starShapes: ['circle', 'star'],
-    parallaxEffect: true,
-    parallaxStrength: 0.05,
-    mouseRadius: 150,
-    rotationSpeed: { min: 0.1, max: 0.5 },
-    connectionsWhenNoMouse: false,
-    percentStarsConnecting: 50,
-    lineThickness: 1,
+    starDensity: 7200,
+    starSize: { min: 1, max: 5 },
+    lifetimeMs: { min: 1750, max: 4800 },
+    fadeRatio: 0.5,
   };
 
-  it('returns complete config object with valid input', () => {
-    const result = resolveStarfieldEffectConfig(validConfig);
-    expect(result).toEqual(validConfig);
+  it('only forwards renderer settings to the page', () => {
+    expect(resolveStarfieldEffectConfig({ ...config, mouseRadius: 200 })).toEqual(config);
   });
 
-  it('accepts all valid starDensity values', () => {
-    const densities: Array<'low' | 'medium' | 'high' | 'ultra'> = ['low', 'medium', 'high', 'ultra'];
-
-    densities.forEach((density) => {
-      const config = { ...validConfig, starDensity: density };
-      const result = resolveStarfieldEffectConfig(config);
-      expect(result.starDensity).toBe(density);
-    });
+  it.each([1, 7200, 14400.5])('accepts %s CSS px² per star', (starDensity) => {
+    expect(resolveStarfieldEffectConfig({ ...config, starDensity }).starDensity).toBe(starDensity);
   });
 
-  it('throws when starDensity is missing', () => {
-    const configWithoutStarDensity = {
-      ...validConfig,
-      starDensity: undefined,
-    };
-
-    expect(() => resolveStarfieldEffectConfig(configWithoutStarDensity)).toThrow(
-      'Missing or invalid effects.starfield.starDensity (must be low/medium/high/ultra)',
-    );
-  });
-
-  it('throws when starDensity is invalid value', () => {
-    const configWithInvalidDensity = {
-      ...validConfig,
-      starDensity: 'invalid',
-    };
-
-    expect(() => resolveStarfieldEffectConfig(configWithInvalidDensity)).toThrow(
-      'Missing or invalid effects.starfield.starDensity (must be low/medium/high/ultra)',
-    );
-  });
-
-  it('throws when starSize.min > starSize.max', () => {
-    const configWithInvalidRange = {
-      ...validConfig,
-      starSize: { min: 5, max: 3 },
-    };
-
-    expect(() => resolveStarfieldEffectConfig(configWithInvalidRange)).toThrow(
-      'Missing or invalid effects.starfield.starSize range (0 < min <= max required)',
-    );
-  });
-
-  it('throws when starSize.min is zero or negative', () => {
-    const configWithZeroMin = {
-      ...validConfig,
-      starSize: { min: 0, max: 3 },
-    };
-    const configWithNegativeMin = {
-      ...validConfig,
-      starSize: { min: -1, max: 3 },
-    };
-
-    expect(() => resolveStarfieldEffectConfig(configWithZeroMin)).toThrow(
-      'Missing or invalid effects.starfield.starSize range (0 < min <= max required)',
-    );
-    expect(() => resolveStarfieldEffectConfig(configWithNegativeMin)).toThrow(
-      'Missing or invalid effects.starfield.starSize range (0 < min <= max required)',
-    );
-  });
-
-  it('throws when starSize.max is zero or negative', () => {
-    const configWithZeroMax = {
-      ...validConfig,
-      starSize: { min: 1, max: 0 },
-    };
-    const configWithNegativeMax = {
-      ...validConfig,
-      starSize: { min: 1, max: -1 },
-    };
-
-    expect(() => resolveStarfieldEffectConfig(configWithZeroMax)).toThrow(
-      'Missing or invalid effects.starfield.starSize range (0 < min <= max required)',
-    );
-    expect(() => resolveStarfieldEffectConfig(configWithNegativeMax)).toThrow(
-      'Missing or invalid effects.starfield.starSize range (0 < min <= max required)',
-    );
-  });
-
-  it('throws when starOpacity is out of [0, 1] range', () => {
-    const configWithHighOpacity = {
-      ...validConfig,
-      starOpacity: 1.5,
-    };
-    const configWithLowOpacity = {
-      ...validConfig,
-      starOpacity: -0.5,
-    };
-
-    expect(() => resolveStarfieldEffectConfig(configWithHighOpacity)).toThrow(
-      'Missing or invalid effects.starfield opacity values (must be within [0, 1])',
-    );
-    expect(() => resolveStarfieldEffectConfig(configWithLowOpacity)).toThrow(
-      'Missing or invalid effects.starfield opacity values (must be within [0, 1])',
-    );
-  });
-
-  it('throws when linkOpacity is out of [0, 1] range', () => {
-    const configWithHighLinkOpacity = {
-      ...validConfig,
-      linkOpacity: 1.5,
-    };
-    const configWithLowLinkOpacity = {
-      ...validConfig,
-      linkOpacity: -0.5,
-    };
-
-    expect(() => resolveStarfieldEffectConfig(configWithHighLinkOpacity)).toThrow(
-      'Missing or invalid effects.starfield opacity values (must be within [0, 1])',
-    );
-    expect(() => resolveStarfieldEffectConfig(configWithLowLinkOpacity)).toThrow(
-      'Missing or invalid effects.starfield opacity values (must be within [0, 1])',
-    );
-  });
-
-  it('throws when speedFactor is negative', () => {
-    const configWithNegativeSpeed = {
-      ...validConfig,
-      speedFactor: -0.5,
-    };
-
-    expect(() => resolveStarfieldEffectConfig(configWithNegativeSpeed)).toThrow(
-      'Missing or invalid effects.starfield.speedFactor (must be >= 0)',
-    );
-  });
-
-  it('throws when maxDistance is zero or negative', () => {
-    const configWithZeroMaxDistance = {
-      ...validConfig,
-      maxDistance: 0,
-    };
-    const configWithNegativeMaxDistance = {
-      ...validConfig,
-      maxDistance: -10,
-    };
-
-    expect(() => resolveStarfieldEffectConfig(configWithZeroMaxDistance)).toThrow(
-      'Missing or invalid effects.starfield.maxDistance (must be > 0)',
-    );
-    expect(() => resolveStarfieldEffectConfig(configWithNegativeMaxDistance)).toThrow(
-      'Missing or invalid effects.starfield.maxDistance (must be > 0)',
-    );
-  });
-
-  it('throws when parallaxStrength is zero or negative', () => {
-    const configWithZeroParallax = {
-      ...validConfig,
-      parallaxStrength: 0,
-    };
-    const configWithNegativeParallax = {
-      ...validConfig,
-      parallaxStrength: -0.05,
-    };
-
-    expect(() => resolveStarfieldEffectConfig(configWithZeroParallax)).toThrow(
-      'Missing or invalid effects.starfield.parallaxStrength (must be > 0)',
-    );
-    expect(() => resolveStarfieldEffectConfig(configWithNegativeParallax)).toThrow(
-      'Missing or invalid effects.starfield.parallaxStrength (must be > 0)',
-    );
-  });
-
-  it('throws when mouseRadius is negative', () => {
-    const configWithNegativeMouseRadius = {
-      ...validConfig,
-      mouseRadius: -50,
-    };
-
-    expect(() => resolveStarfieldEffectConfig(configWithNegativeMouseRadius)).toThrow(
-      'Missing or invalid effects.starfield.mouseRadius (must be >= 0)',
-    );
-  });
-
-  it('throws when rotationSpeed.min > rotationSpeed.max', () => {
-    const configWithInvalidRotationRange = {
-      ...validConfig,
-      rotationSpeed: { min: 1.0, max: 0.5 },
-    };
-
-    expect(() => resolveStarfieldEffectConfig(configWithInvalidRotationRange)).toThrow(
-      'Missing or invalid effects.starfield.rotationSpeed range (0 <= min <= max required)',
-    );
-  });
-
-  it('throws when rotationSpeed.min is negative', () => {
-    const configWithNegativeRotationMin = {
-      ...validConfig,
-      rotationSpeed: { min: -0.1, max: 0.5 },
-    };
-
-    expect(() => resolveStarfieldEffectConfig(configWithNegativeRotationMin)).toThrow(
-      'Missing or invalid effects.starfield.rotationSpeed range (0 <= min <= max required)',
-    );
-  });
-
-  it('throws when rotationSpeed.max is negative', () => {
-    const configWithNegativeRotationMax = {
-      ...validConfig,
-      rotationSpeed: { min: 0.1, max: -0.5 },
-    };
-
-    expect(() => resolveStarfieldEffectConfig(configWithNegativeRotationMax)).toThrow(
-      'Missing or invalid effects.starfield.rotationSpeed range (0 <= min <= max required)',
-    );
-  });
-
-  it('throws when percentStarsConnecting is out of [0, 100] range', () => {
-    const configWithHighPercent = {
-      ...validConfig,
-      percentStarsConnecting: 150,
-    };
-    const configWithNegativePercent = {
-      ...validConfig,
-      percentStarsConnecting: -10,
-    };
-
-    expect(() => resolveStarfieldEffectConfig(configWithHighPercent)).toThrow(
-      'Missing or invalid effects.starfield.percentStarsConnecting (must be within [0, 100])',
-    );
-    expect(() => resolveStarfieldEffectConfig(configWithNegativePercent)).toThrow(
-      'Missing or invalid effects.starfield.percentStarsConnecting (must be within [0, 100])',
-    );
-  });
-
-  it('throws when lineThickness is zero or negative', () => {
-    const configWithZeroThickness = {
-      ...validConfig,
-      lineThickness: 0,
-    };
-    const configWithNegativeThickness = {
-      ...validConfig,
-      lineThickness: -1,
-    };
-
-    expect(() => resolveStarfieldEffectConfig(configWithZeroThickness)).toThrow(
-      'Missing or invalid effects.starfield.lineThickness (must be > 0)',
-    );
-    expect(() => resolveStarfieldEffectConfig(configWithNegativeThickness)).toThrow(
-      'Missing or invalid effects.starfield.lineThickness (must be > 0)',
-    );
-  });
-
-  it('throws when starShapes is not an array', () => {
-    const configWithInvalidShapes = {
-      ...validConfig,
-      starShapes: 'circle',
-    };
-
-    expect(() => resolveStarfieldEffectConfig(configWithInvalidShapes)).toThrow(
-      'Missing or invalid effects.starfield.starShapes (must be non-empty array)',
-    );
-  });
-
-  it('throws when starShapes is empty array', () => {
-    const configWithEmptyShapes = {
-      ...validConfig,
-      starShapes: [],
-    };
-
-    expect(() => resolveStarfieldEffectConfig(configWithEmptyShapes)).toThrow(
-      'Missing or invalid effects.starfield.starShapes (must be non-empty array)',
-    );
-  });
-
-  it('throws when starShapes contains invalid values', () => {
-    const configWithInvalidShape = {
-      ...validConfig,
-      starShapes: ['circle', 'invalid'],
-    };
-
-    expect(() => resolveStarfieldEffectConfig(configWithInvalidShape)).toThrow(
-      'Missing or invalid effects.starfield.starShapes (values must be circle/star)',
-    );
-  });
-
-  it('accepts valid starColor hex values', () => {
-    expect(resolveStarfieldEffectConfig({ ...validConfig, starColor: '#ffffff' }).starColor).toBe('#ffffff');
-    expect(resolveStarfieldEffectConfig({ ...validConfig, starColor: '#FFFFFF' }).starColor).toBe('#FFFFFF');
-    expect(resolveStarfieldEffectConfig({ ...validConfig, starColor: '#aAbBcC' }).starColor).toBe('#aAbBcC');
-  });
-
-  it('throws for empty starColor', () => {
-    expect(() => resolveStarfieldEffectConfig({ ...validConfig, starColor: '' })).toThrow(
-      'Invalid effects.starfield.starColor (must be #RRGGBB)',
-    );
+  it.each([null, undefined, [], 'invalid'])('rejects non-object settings: %j', (value) => {
+    expect(() => resolveStarfieldEffectConfig(value)).toThrow('effects.starfield');
   });
 
   it.each([
-    { starColor: 'ff0000', reason: 'missing hash' },
-    { starColor: '#fff', reason: '3-digit shorthand' },
-    { starColor: '#ff000080', reason: '8-digit hex with alpha' },
-    { starColor: '#gggggg', reason: 'non-hex characters' },
-    { starColor: 'rgb(255,0,0)', reason: 'rgb()' },
-    { starColor: 'red', reason: 'named color' },
-  ])('throws for invalid starColor $reason: "$starColor"', ({ starColor }) => {
-    expect(() => resolveStarfieldEffectConfig({ ...validConfig, starColor })).toThrow(
-      'Invalid effects.starfield.starColor (must be #RRGGBB)',
-    );
+    ['enabled', 'true'],
+    ['starDensity', undefined],
+    ['starDensity', 'invalid'],
+    ['starSize', { min: 0, max: 1 }],
+    ['starSize', { min: 2, max: 1 }],
+    ['starSize', { min: 1, max: Infinity }],
+    ['starDensity', 'high'],
+    ['starDensity', 0],
+    ['starDensity', -1],
+    ['starDensity', Infinity],
+    ['starDensity', NaN],
+    ['fadeRatio', undefined],
+    ['fadeRatio', -0.1],
+    ['fadeRatio', 1.1],
+    ['fadeRatio', Infinity],
+    ['fadeRatio', NaN],
+  ] as const)('rejects %s = %j', (key, value) => {
+    expect(() => resolveStarfieldEffectConfig({ ...config, [key]: value })).toThrow(`effects.starfield.${key}`);
   });
 
-  it('throws when config is not an object', () => {
-    expect(() => resolveStarfieldEffectConfig(null)).toThrow(
-      'Missing or invalid effects.starfield configuration object',
-    );
-    expect(() => resolveStarfieldEffectConfig('string')).toThrow(
-      'Missing or invalid effects.starfield configuration object',
-    );
-    expect(() => resolveStarfieldEffectConfig(42)).toThrow(
-      'Missing or invalid effects.starfield configuration object',
-    );
+  it.each([0, 1])('accepts fadeRatio boundary %s and fixed lifetime', (fadeRatio) => {
+    const fixed = { ...config, fadeRatio, lifetimeMs: { min: 1000, max: 1000 } };
+    expect(resolveStarfieldEffectConfig(fixed)).toEqual(fixed);
   });
 
-  it('throws when config is an array', () => {
-    expect(() => resolveStarfieldEffectConfig([validConfig])).toThrow(
-      'Missing or invalid effects.starfield configuration object',
-    );
+  it.each([
+    undefined, null, 1000, {}, { min: 0, max: 1 }, { min: -1, max: 1 },
+    { min: 2, max: 1 }, { min: NaN, max: 1 }, { min: 1, max: Infinity },
+    { min: Infinity, max: Infinity }, { min: 1, max: NaN },
+    { min: '1', max: 2 }, { min: 1 }, { max: 1 },
+  ])('rejects invalid lifetimeMs %j without speedFactor fallback', (lifetimeMs) => {
+    expect(() => resolveStarfieldEffectConfig({ ...config, lifetimeMs, speedFactor: 0.5 }))
+      .toThrow('effects.starfield.lifetimeMs');
+  });
+});
+
+describe('resolveMeteorEffectConfig', () => {
+  const config = {
+    enabled: true, sampleIntervalMs: 1000, prob: 0.05,
+    music: { prob: 0.5, fftSize: 2048, frequencyHz: { min: 40, max: 200 }, averageMs: 1000, releaseMs: 200 },
+    radiant: { x: 0.5, y: 0.2 }, showerRatio: 0.85,
+    maxDistance: 600,
+    speed: { min: 360, max: 520 }, decayMs: { min: 1100, max: 1400 },
+  };
+
+  it('only forwards meteor renderer settings', () => {
+    expect(resolveMeteorEffectConfig({ ...config, starDensity: 'high' })).toEqual(config);
+  });
+
+  it.each([
+    [0, 0], [1, 1], [0, 1], [1, 0], [0.6, 0.5], [0.33, 0.33],
+  ])('accepts disabled meteors and independent probabilities %s / %s', (prob, musicProb) => {
+    const meteor = { ...config, enabled: false, sampleIntervalMs: 500, prob, music: { ...config.music, prob: musicProb } };
+    expect(resolveMeteorEffectConfig(meteor)).toEqual(meteor);
+  });
+
+  it.each([
+    undefined, null, [], {}, '0.33', -0.1, 1.1, NaN, -Infinity, Infinity,
+    { base: 0.05, peak: 0.5 }, { base: 0.05 }, { min: 0.05, max: 0.5 },
+  ])('rejects invalid prob or obsolete object structure %j', (prob) => {
+    expect(() => resolveMeteorEffectConfig({ ...config, prob }))
+      .toThrow('effects.meteor.prob');
+  });
+
+  it.each([32, 2048, 32768])('accepts FFT size %s', (fftSize) => {
+    const meteor = { ...config, music: { ...config.music, fftSize } };
+    expect(resolveMeteorEffectConfig(meteor)).toEqual(meteor);
+  });
+
+  it.each([
+    ['prob', undefined], ['prob', -0.1], ['prob', 1.1], ['prob', NaN], ['prob', Infinity], ['prob', '0.5'],
+    ['fftSize', undefined], ['fftSize', 16], ['fftSize', 65536], ['fftSize', 33],
+    ['fftSize', 32.5], ['fftSize', NaN], ['fftSize', Infinity], ['fftSize', '2048'],
+    ['frequencyHz', undefined], ['frequencyHz', {}], ['frequencyHz', { min: 0, max: 200 }],
+    ['frequencyHz', { min: -1, max: 200 }], ['frequencyHz', { min: 200, max: 200 }],
+    ['frequencyHz', { min: 201, max: 200 }], ['frequencyHz', { min: 40, max: Infinity }],
+    ['frequencyHz', { min: NaN, max: 200 }], ['frequencyHz', { min: '40', max: 200 }],
+    ['frequencyHz', { min: 40 }], ['frequencyHz', { max: 200 }],
+    ...(['averageMs', 'releaseMs'] as const).flatMap((key) =>
+      [undefined, 0, -1, NaN, Infinity, '200'].map((value) => [key, value] as const)),
+  ] as const)('rejects invalid music.%s = %j', (key, value) => {
+    expect(() => resolveMeteorEffectConfig({ ...config, music: { ...config.music, [key]: value } }))
+      .toThrow(`effects.meteor.music.${key}`);
+  });
+
+  it.each([undefined, null, [], 'invalid'])('requires music settings %j', (music) => {
+    expect(() => resolveMeteorEffectConfig({ ...config, music })).toThrow('effects.meteor.music');
+  });
+
+  it.each([0.33, { min: 0.05, max: 0.5 }])('rejects obsolete probability field %j', (probability) => {
+    expect(() => resolveMeteorEffectConfig({ ...config, prob: undefined, probability }))
+      .toThrow('effects.meteor.prob');
+  });
+
+  it.each([0, 1])('accepts showerRatio %s and off-screen radiants', (showerRatio) => {
+    const meteor = { ...config, radiant: { x: -0.5, y: 1.5 }, showerRatio };
+    expect(resolveMeteorEffectConfig(meteor)).toEqual(meteor);
+  });
+
+  it.each([
+    ['radiant', undefined], ['radiant', null], ['radiant', {}],
+    ['radiant', { x: NaN, y: 0 }], ['radiant', { x: 0, y: Infinity }],
+    ['radiant', { x: '0.5', y: 0 }], ['radiant', { x: 0 }],
+    ['showerRatio', undefined], ['showerRatio', -0.1], ['showerRatio', 1.1],
+    ['showerRatio', NaN], ['showerRatio', Infinity], ['showerRatio', '0.85'],
+    ['maxDistance', undefined], ['maxDistance', null], ['maxDistance', 0],
+    ['maxDistance', -1], ['maxDistance', NaN], ['maxDistance', Infinity],
+    ['maxDistance', '600'],
+  ])('rejects invalid %s = %j', (key, value) => {
+    expect(() => resolveMeteorEffectConfig({ ...config, [key]: value })).toThrow(`effects.meteor.${key}`);
+  });
+
+  it.each([
+    undefined,
+    null,
+    { ...config, enabled: undefined },
+    { ...config, enabled: 'true' },
+    { enabled: true, intervalMs: { min: 1000, max: 5000 }, durationMs: 1250 },
+    { enabled: true, sampleIntervalMs: 1000, probability: 0.33, durationMs: 1250 },
+    { ...config, sampleIntervalMs: undefined },
+    { ...config, sampleIntervalMs: 0 },
+    { ...config, sampleIntervalMs: -1 },
+    { ...config, sampleIntervalMs: Infinity },
+    { ...config, sampleIntervalMs: NaN },
+  ])('rejects missing or invalid meteor settings: %j', (meteor) => {
+    expect(() => resolveMeteorEffectConfig(meteor)).toThrow('effects.meteor');
+  });
+
+  for (const key of ['speed', 'decayMs'] as const) {
+    it.each([
+      undefined, null, 1250, {},
+      { min: 0, max: 1 }, { min: -1, max: 1 }, { min: 2, max: 1 },
+      { min: NaN, max: 1 }, { min: 1, max: Infinity },
+      { min: Infinity, max: Infinity }, { min: 1, max: NaN },
+      { min: '1', max: 2 }, { min: 1 }, { max: 1 },
+    ])(`rejects invalid ${key} range: %j`, (range) => {
+      expect(() => resolveMeteorEffectConfig({
+        ...config, [key]: range,
+      })).toThrow(`effects.meteor.${key}`);
+    });
+
+    it(`accepts a fixed positive ${key} range`, () => {
+      const meteor = { ...config, [key]: { min: 1, max: 1 } };
+      expect(resolveMeteorEffectConfig(meteor)).toEqual(meteor);
+    });
+  }
+
+  it.each([null, undefined, [], 'invalid'])('rejects non-object settings: %j', (value) => {
+    expect(() => resolveMeteorEffectConfig(value)).toThrow('effects.meteor');
   });
 });

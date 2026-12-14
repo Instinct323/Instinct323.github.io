@@ -76,32 +76,21 @@ describe('selectCandidateWidthsByPolicy', () => {
   });
 
   it.each([
-    { inferredWidths: [] },
-    { inferredWidths: [600, 0, 400] },
-    { inferredWidths: [600, 1.5, 400] },
-    { inferredWidths: [600, Number.NaN, 400] },
+    { inferredWidths: [], error: 'Missing or invalid image.widths.medium.inferredWidths (must be a non-empty array of positive integers)' },
+    { inferredWidths: [600, 0, 400], error: 'Missing or invalid image.widths.medium.inferredWidths[0] (must be a positive integer, received 0)' },
+    { inferredWidths: [600, 1.5, 400], error: 'Missing or invalid image.widths.medium.inferredWidths[0] (must be a positive integer, received 1.5)' },
+    { inferredWidths: [600, Number.NaN, 400], error: 'Missing or invalid image.widths.medium.inferredWidths[1] (must be a positive integer, received NaN)' },
   ])(
     'rejects invalid inferred widths %j',
-    ({ inferredWidths }) => {
+    ({ inferredWidths, error }) => {
       expect(() => selectCandidateWidthsByPolicy({
         candidateWidths: [320, 640, 960],
         inferredWidths,
         dprScale: 1,
         key: 'image.widths.medium',
-      })).toThrow(/image\.widths\.medium\.inferredWidths.*positive integer/);
+      })).toThrow(error);
     },
   );
-
-  it('selects standard breakpoint width that covers scaled target', () => {
-    const result = selectCandidateWidthsByPolicy({
-      candidateWidths: [320, 640, 960, 1280],
-      inferredWidths: [400, 600],
-      dprScale: 1,
-      key: 'test',
-    });
-    expect(result).toHaveLength(1);
-    expect(result[0]).toBeGreaterThanOrEqual(600);
-  });
 
   it('applies dprScale to compute target width', () => {
     const result = selectCandidateWidthsByPolicy({
@@ -110,8 +99,7 @@ describe('selectCandidateWidthsByPolicy', () => {
       dprScale: 2,
       key: 'test',
     });
-    expect(result).toHaveLength(1);
-    expect(result[0]).toBeGreaterThanOrEqual(800);
+    expect(result).toEqual([960]);
   });
 
   it('returns the largest candidate when no candidate exceeds target', () => {
@@ -156,17 +144,6 @@ describe('selectCandidateWidthsByPolicy', () => {
         maxSelectableWidth: 320,
       }),
     ).toThrow(/no candidate width/);
-  });
-
-  it('selects correct width for mobile-first with medium DPR', () => {
-    const result = selectCandidateWidthsByPolicy({
-      candidateWidths: [320, 640, 960, 1280],
-      inferredWidths: [375],
-      dprScale: 2,
-      key: 'test',
-    });
-    expect(result).toHaveLength(1);
-    expect(result[0]).toBe(960);
   });
 });
 

@@ -23,10 +23,6 @@ function parseGridGapToPx(gap: string): number {
     /^(\d+(?:\.\d+)?)(px|rem)$/,
     `Invalid photography.grid.gap: "${gap}". Expected px or rem value.`,
   );
-  if (numeric < 0) {
-    throw new Error(`Invalid photography.grid.gap: "${gap}". Expected a non-negative value.`);
-  }
-
   return match[2] === 'rem' ? numeric * 16 : numeric;
 }
 
@@ -114,15 +110,6 @@ function normalizeInferredWidths(inferredWidths: number[], key: string): number[
 }
 
 /**
- * Selects the smallest candidate that satisfies the target width.
- * If the target exceeds every candidate, returns the maximum candidate.
- */
-function selectSingleBucket(candidateWidths: number[], targetWidth: number): number {
-  const matched = candidateWidths.find((candidateWidth) => candidateWidth >= targetWidth);
-  return matched ?? candidateWidths[candidateWidths.length - 1];
-}
-
-/**
  * Filters candidates by `maxSelectableWidth`. Throws when every candidate
  * is larger than the bound, because no valid selection would exist.
  */
@@ -163,8 +150,9 @@ export function selectCandidateWidthsByPolicy(input: CandidateWidthPolicyInput):
   const normalizedScale = assertPositiveScale(dprScale, `${key}.dprScale`);
   const normalizedCandidates = normalizeCandidateWidths(candidateWidths, key, maxSelectableWidth);
   const normalizedInferred = normalizeInferredWidths(inferredWidths, key);
-  const targetWidth = Math.ceil(Math.max(...normalizedInferred) * normalizedScale);
-  const selected = selectSingleBucket(normalizedCandidates, targetWidth);
+  const targetWidth = Math.ceil(normalizedInferred[normalizedInferred.length - 1] * normalizedScale);
+  const selected = normalizedCandidates.find((width) => width >= targetWidth)
+    ?? normalizedCandidates[normalizedCandidates.length - 1];
 
   return [selected];
 }

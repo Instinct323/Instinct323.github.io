@@ -4,16 +4,17 @@ import LinksSection from '~/features/about/Links.astro';
 import Profile from '~/features/about/Profile.astro';
 import PublicationsSection from '~/features/about/publication/List.astro';
 import { profile } from '~/shared/content/profile';
-import type { ImagePolicy } from '~/shared/media/types';
+import type { SiteImageConfig } from '~/shared/media/config';
 import introductionRaw from '/content/about/introduction.md?raw';
 import { renderIntroduction } from '~/shared/content/markdown';
 import { loadPublications } from '~/features/about/publication/loader';
 import { loadContentImageResolved } from '~/shared/media/image';
+import { imageViewportBootstrap } from '~/shared/media/image-loading';
 import { mediumImageOptions, MOBILE_BREAKPOINT } from '~/shared/media/sizing';
 import { ABOUT_AVATAR_SIZES, AVATAR_RELATIVE_PATH } from '~/shared/content/paths';
 
 interface Props {
-  imageConfig: ImagePolicy;
+  imageConfig: SiteImageConfig;
 }
 
 const { imageConfig } = Astro.props;
@@ -33,12 +34,17 @@ const avatarImage = loadContentImageResolved(
 const profileName = profile.name;
 ---
 
+<script is:inline data-astro-rerun set:html={imageViewportBootstrap} />
 <section
   class="about-page page-container layout-content-container"
 >
   <div class="about-container">
     <aside class="left-rail">
-      <Profile avatarImage={avatarImage} facts={profile.facts} />
+      <Profile
+        avatarImage={avatarImage}
+        facts={profile.facts}
+        placeholderEffectName={imageConfig.placeholderEffect}
+      />
     </aside>
 
     <div class="about-content">

@@ -5,8 +5,8 @@ import { resolveHomePageConfig, type HomePageConfig } from '../shared/config/hom
 import { resolveSiteImageConfig, type SiteImageConfig } from '../shared/media/config.ts';
 import { computeGalleryWidthsFromGrid, type GridDefinition } from '../shared/media/sizing.ts';
 import { assertObject, assertPositiveInteger, assertString } from '../shared/validation.ts';
-import { resolveStarfieldEffectConfig } from './background/config.ts';
-import type { StarfieldEffectConfig } from './background/types.ts';
+import { resolveMeteorEffectConfig, resolveStarfieldEffectConfig } from './background/config.ts';
+import type { BackgroundEffectsConfig } from './background/types.ts';
 import { validateMusicFileName } from './music/music.ts';
 
 export interface SiteMetadata {
@@ -33,7 +33,7 @@ export interface SiteConfig {
   home: HomePageConfig;
   image: SiteImageConfig;
   photography: { grid: GridDefinition };
-  effects: { starfield: StarfieldEffectConfig };
+  effects: BackgroundEffectsConfig;
 }
 
 export type NavigationConfig = SiteConfig['navigation'];
@@ -110,7 +110,10 @@ export function parseSiteConfig(raw: string, filePath: string): SiteConfig {
     } catch (error) {
       throw new Error(`photography.grid: ${error instanceof Error ? error.message : String(error)}`);
     }
-    config.effects = { starfield: resolveStarfieldEffectConfig(config.effects.starfield) };
+    config.effects = {
+      starfield: resolveStarfieldEffectConfig(config.effects.starfield),
+      meteor: resolveMeteorEffectConfig(config.effects.meteor),
+    };
     validateMusicFileName(config.music);
     return config;
   } catch (error) {

@@ -1,4 +1,4 @@
-import type { StarfieldEffectConfig } from './types';
+import type { BackgroundEffectsConfig } from './types';
 import { initStarfieldCore } from './runtime';
 
 const initializedCanvases = new WeakSet<HTMLCanvasElement>();
@@ -9,22 +9,15 @@ export function hideCanvases(backgroundCanvas: HTMLCanvasElement, starsCanvas: H
 }
 
 /**
- * Initializes the starfield canvas animation if enabled and motion is not reduced.
- *
- * Returns a teardown handle for hosts with remount/unmount lifecycles.
- * The shared layout persists these canvases across ClientRouter swaps, so the
- * effect lives for the full document lifetime without route-level teardown.
- *
- * Throws descriptive Errors on the early-skip paths so the caller can decide how
- * to degrade (e.g. hide canvases, mark the DOM, log). Callers must wrap this
- * function in a try/catch.
+ * Returns a teardown handle; shared layout canvases persist across route swaps.
+ * Throws when disabled, reduced motion is requested, or a 2D context is unavailable.
  */
 export function initStarfield(
   backgroundCanvas: HTMLCanvasElement,
   starsCanvas: HTMLCanvasElement,
-  config: StarfieldEffectConfig,
+  config: BackgroundEffectsConfig,
 ): () => void {
-  if (!config.enabled) {
+  if (!config.starfield.enabled) {
     throw new Error('Starfield disabled by config');
   }
 

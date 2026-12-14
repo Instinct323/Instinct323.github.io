@@ -22,7 +22,7 @@ const categories = loadMediaTree(imageConfig, grid);
       {categories.map((category) => (
         <a
           href={`#${category.id}`}
-          class="pill"
+          class="pill glass-interactive"
           data-testid={`photography-chip-${category.id}`}
         >
           {category.title}
@@ -48,6 +48,59 @@ const categories = loadMediaTree(imageConfig, grid);
     ))}
   </div>
 </section>
+
+<script>
+  import { onPageMount } from '~/shared/lifecycle';
+
+  onPageMount('.photography-page', (root) => {
+    const links = Array.from(root.querySelectorAll<HTMLAnchorElement>('.sticky-nav a'));
+    const sections = Array.from(root.querySelectorAll<HTMLElement>('.gallery-section'));
+    if (!sections.length) return;
+
+    let frame = 0;
+    let current = -1;
+    const listeners = new AbortController();
+
+    function updateCurrentCategory() {
+      frame = 0;
+      const offset = parseFloat(getComputedStyle(sections[0]).scrollMarginTop);
+      let next = 0;
+      for (let index = 1; index < sections.length; index += 1) {
+        if (sections[index].getBoundingClientRect().top > offset + 1) break;
+        next = index;
+      }
+
+      // A short final section may never reach the anchor offset.
+      if (window.scrollY > 0 && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1) {
+        next = sections.length - 1;
+      }
+      if (next === current) return;
+      current = next;
+      links.forEach((link, index) => {
+        if (index === current) link.setAttribute('aria-current', 'location');
+        else link.removeAttribute('aria-current');
+      });
+    }
+
+    function scheduleUpdate() {
+      if (!frame) frame = requestAnimationFrame(updateCurrentCategory);
+    }
+
+    window.addEventListener('scroll', scheduleUpdate, { passive: true, signal: listeners.signal });
+    window.addEventListener('resize', scheduleUpdate, { signal: listeners.signal });
+    window.addEventListener('hashchange', scheduleUpdate, { signal: listeners.signal });
+    const observer = new ResizeObserver(scheduleUpdate);
+    observer.observe(root);
+    updateCurrentCategory();
+    scheduleUpdate();
+
+    return () => {
+      listeners.abort();
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  });
+</script>
 
 <style>
   /*
@@ -103,8 +156,12 @@ const categories = loadMediaTree(imageConfig, grid);
     .nav-inner {
       flex-wrap: nowrap;
       overflow-x: auto;
-      justify-content: center;
+      justify-content: safe center;
       gap: 0.5rem;
+      /* Include vertical glow space without changing the anchor offset. */
+      height: calc(var(--photo-nav-height) + 1.5rem);
+      padding: 0.75rem;
+      margin-block: -0.75rem;
       scrollbar-width: none;
       -webkit-overflow-scrolling: touch;
       scroll-snap-type: x proximity;

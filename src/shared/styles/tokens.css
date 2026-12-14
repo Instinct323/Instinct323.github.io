@@ -22,7 +22,6 @@
   --font-display-lg: clamp(2rem, 5vw, 4rem);
 
   /* Motion */
-  --motion-duration-sm: 150ms;
   --motion-duration-ui: 200ms;
   --motion-duration-md: 250ms;
   --motion-duration-lg: 400ms;
@@ -79,7 +78,6 @@
   /* Navigation */
   --pill-radius: 9999px;
   --pill-text: #0a1929;
-  --pill-hover-bg: rgba(255, 255, 255, 0.9);
   --pill-min-height: 2rem;
   --nav-link-color: rgba(241, 245, 249, 0.9);
   --nav-link-hover-bg: rgba(148, 163, 184, 0.18);

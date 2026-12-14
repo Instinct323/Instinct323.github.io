@@ -44,14 +44,11 @@ export function loadMediaTreeFromGallery(
   const categories = new Map<string, { category: MediaCategory; albums: Map<string, MediaAlbum> }>();
 
   const entries = Object.entries(CONTENT_IMAGE_MODULES)
-    .filter((entry): entry is [string, ImageModuleEntry] => isImageModuleEntry(entry[1]))
+    .filter((entry): entry is [string, ImageModuleEntry] =>
+      isImageModuleEntry(entry[1]) && entry[0].includes(PHOTOGRAPHY_FILTER))
     .sort(([pathA], [pathB]) => compareNatural(pathA, pathB));
 
   for (const [path] of entries) {
-    if (!path.includes(PHOTOGRAPHY_FILTER)) {
-      continue;
-    }
-
     const image = loadImageFromContentPath(path.replace(CONTENT_MODULE_KEY_PREFIX, ''), galleryImageOptions);
 
     if (!image) {

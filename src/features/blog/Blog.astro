@@ -14,7 +14,7 @@ const { post, html } = Astro.props;
       <aside class="blog-list" id="blog-list">
         {posts.map((item) => (
           <a
-            class:list={['card', 'blog-item', { active: item.slug === post.slug }]}
+            class:list={['card', 'blog-item', 'glass-interactive', { active: item.slug === post.slug }]}
             href={postHref(item)}
             aria-current={item.slug === post.slug ? 'page' : undefined}
           >
@@ -65,6 +65,9 @@ const { post, html } = Astro.props;
   }
 
   .blog-item {
+    --interaction-press-scale: 0.99;
+    --interaction-shadow-blur: 14px;
+    --interaction-inset-blur: 5px;
     font-family: Arial, sans-serif;
     display: block;
     cursor: pointer;
@@ -72,21 +75,6 @@ const { post, html } = Astro.props;
     padding: 0.75rem;
     text-align: left;
     text-decoration: none;
-    transition: background var(--motion-duration-sm) var(--motion-ease-smooth);
-  }
-
-  .blog-item:hover {
-    background: var(--shell-elevated-card-bg);
-  }
-
-  .blog-item:focus-visible {
-    outline: none;
-    box-shadow: var(--focus-ring);
-  }
-
-  .blog-item.active {
-    background: var(--shell-elevated-card-bg);
-    border-color: rgba(59, 130, 246, 0.4);
   }
 
   .title-fade {

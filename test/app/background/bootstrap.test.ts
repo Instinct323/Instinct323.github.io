@@ -21,7 +21,7 @@ describe('layout enhancement', () => {
   });
 
   function createCanvases() {
-    document.body.innerHTML = '<canvas class="site-stars-background"></canvas><canvas class="site-stars" data-starfield=\'{"enabled":true}\'></canvas>';
+    document.body.innerHTML = '<canvas class="site-stars-background"></canvas><canvas class="site-stars" data-starfield=\'{"starfield":{"enabled":true},"meteor":{"enabled":true}}\'></canvas>';
     const canvases = [...document.querySelectorAll('canvas')];
     for (const canvas of canvases) vi.spyOn(canvas, 'getContext').mockReturnValue({} as CanvasRenderingContext2D);
     return canvases;
@@ -32,7 +32,7 @@ describe('layout enhancement', () => {
     initStarfieldFromDocument();
     expect(initStarfieldCore).not.toHaveBeenCalled();
     scheduled();
-    expect(initStarfieldCore).toHaveBeenCalledWith(background, stars, { enabled: true }, expect.any(Object), expect.any(Object));
+    expect(initStarfieldCore).toHaveBeenCalledWith(background, stars, { starfield: { enabled: true }, meteor: { enabled: true } }, expect.any(Object), expect.any(Object));
   });
 
   it('leaves CSS backgrounds and all storage, including record progress, untouched', () => {

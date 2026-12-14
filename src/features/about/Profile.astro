@@ -2,13 +2,17 @@
 import type { ProfileFact } from '~/shared/content/normalize';
 import type { ContentImage } from '~/shared/media/types';
 import Photo from '~/shared/media/Photo.astro';
+import ImageFrame from '~/shared/media/ImageFrame.astro';
+import { generateImagePreview } from '~/shared/media/image';
 
 interface Props {
   facts: ProfileFact[];
   avatarImage: ContentImage;
+  placeholderEffectName: string;
 }
 
-const { facts, avatarImage } = Astro.props;
+const { facts, avatarImage, placeholderEffectName } = Astro.props;
+const preview = await generateImagePreview(avatarImage.path, 24);
 
 const renderedFacts = facts
   .map((fact) => ({
@@ -24,14 +28,16 @@ const renderedFacts = facts
 
 <div data-testid="about-avatar" class="avatar-container">
   <div class="avatar-frame">
-    <Photo
-      class="avatar-image"
-      image={avatarImage}
-      width={avatarImage.responsive.widths.at(-1)}
-      loading="eager"
-      decoding="sync"
-      fetchpriority="high"
-    />
+    <ImageFrame placeholderEffectName={placeholderEffectName} preview={preview}>
+      <Photo
+        class="avatar-image"
+        image={avatarImage}
+        width={avatarImage.responsive.widths.at(-1)}
+        loading="eager"
+        decoding="async"
+        fetchpriority="high"
+      />
+    </ImageFrame>
   </div>
 </div>
 

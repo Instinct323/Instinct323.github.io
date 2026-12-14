@@ -3,7 +3,6 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseSiteConfig, readSiteConfig, siteConfigPath } from '~/app/config';
-import { resolveHomePageConfig } from '~/shared/config/home';
 import { resolveMusicConfig } from '~/app/music/music';
 
 const configText = readFileSync(siteConfigPath, 'utf8');
@@ -15,6 +14,26 @@ describe('site configuration parsing', () => {
 
     expect(parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc').music)
       .toBe('missing-track.ogg');
+  });
+
+  it('keeps starfield and meteor settings in separate entries', () => {
+    const parsed = parseSiteConfig(configText, '/fixture/config.jsonc');
+
+    expect(parsed.effects).toEqual(siteConfig.effects);
+    expect(parsed.effects.starfield).not.toHaveProperty('meteor');
+    expect(parsed.effects.starfield).not.toHaveProperty('starColor');
+    expect(parsed.effects.starfield).not.toHaveProperty('starOpacity');
+    expect(parsed.effects.meteor).not.toHaveProperty('meteor');
+  });
+
+  it('rejects the former combined meteor entry without starfield settings', () => {
+    const config = {
+      ...siteConfig,
+      effects: { meteor: { ...siteConfig.effects.starfield, meteor: siteConfig.effects.meteor } },
+    };
+
+    expect(() => parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc'))
+      .toThrow('/fixture/config.jsonc: Missing or invalid effects.starfield');
   });
 
   it.each([
@@ -33,7 +52,20 @@ describe('site configuration parsing', () => {
     'home.featuredMedia.carousel.visual.slideWidth.tablet',
     'home.featuredMedia.carousel.visual.slideWidth.mobile',
     'photography.grid.columns.desktop', 'photography.grid.columns.mobile', 'photography.grid.gap',
-    'effects.starfield.enabled', 'effects.starfield.starDensity',
+    'effects.starfield', 'effects.starfield.enabled', 'effects.starfield.starDensity',
+    'effects.starfield.starSize', 'effects.starfield.starSize.min', 'effects.starfield.starSize.max',
+    'effects.starfield.fadeRatio',
+    'effects.starfield.lifetimeMs', 'effects.starfield.lifetimeMs.min', 'effects.starfield.lifetimeMs.max',
+    'effects.meteor', 'effects.meteor.enabled',
+    'effects.meteor.sampleIntervalMs', 'effects.meteor.prob',
+    'effects.meteor.music', 'effects.meteor.music.prob', 'effects.meteor.music.fftSize',
+    'effects.meteor.music.frequencyHz', 'effects.meteor.music.frequencyHz.min', 'effects.meteor.music.frequencyHz.max',
+    'effects.meteor.music.averageMs', 'effects.meteor.music.releaseMs',
+    'effects.meteor.radiant', 'effects.meteor.radiant.x', 'effects.meteor.radiant.y',
+    'effects.meteor.showerRatio',
+    'effects.meteor.maxDistance',
+    'effects.meteor.speed', 'effects.meteor.speed.min', 'effects.meteor.speed.max',
+    'effects.meteor.decayMs', 'effects.meteor.decayMs.min', 'effects.meteor.decayMs.max',
   ])('validates %s at the shared entry and reports its source', (field) => {
     const config = structuredClone(siteConfig);
     const keys = field.split('.');
@@ -45,6 +77,47 @@ describe('site configuration parsing', () => {
       .toThrow('/fixture/config.jsonc:');
     expect(() => parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc'))
       .toThrow(field);
+  });
+
+  it.each([
+    [0, 0], [1, 1], [0, 1], [1, 0], [0.6, 0.5], [0.05, 0.5],
+  ])('preserves independent meteor probabilities %s / %s at the shared entry', (prob, musicProb) => {
+    const config = structuredClone(siteConfig);
+    config.effects.meteor.prob = prob;
+    config.effects.meteor.music.prob = musicProb;
+
+    const meteor = parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc').effects.meteor;
+    expect(meteor.prob).toBe(prob);
+    expect(meteor.music.prob).toBe(musicProb);
+  });
+
+  it.each([
+    -0.1, 1.1, null, '0.05', {}, { base: 0.05 }, { base: 0.05, peak: 0.5 },
+    { min: 0.05, max: 0.5 },
+  ])('rejects invalid meteor prob %j with its source', (prob) => {
+    const config = {
+      ...siteConfig,
+      effects: { ...siteConfig.effects, meteor: { ...siteConfig.effects.meteor, prob } },
+    };
+
+    expect(() => parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc'))
+      .toThrow('/fixture/config.jsonc:');
+    expect(() => parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc'))
+      .toThrow('effects.meteor.prob');
+  });
+
+  it('rejects the obsolete meteor probability field with its source', () => {
+    const config = structuredClone(siteConfig);
+    const legacy = {
+      ...config,
+      effects: {
+        ...config.effects,
+        meteor: { ...config.effects.meteor, prob: undefined, probability: { min: 0.05, max: 0.5 } },
+      },
+    };
+
+    expect(() => parseSiteConfig(JSON.stringify(legacy), '/fixture/config.jsonc'))
+      .toThrow('/fixture/config.jsonc: Missing or invalid effects.meteor.prob');
   });
 
   it.each([
@@ -194,78 +267,6 @@ describe('site configuration parsing', () => {
     expect(() => parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc')).toThrow('metadata.siteUrl');
   });
 
-  it('provides the required site configuration sections', () => {
-    const config = siteConfig;
-    expect(config).toHaveProperty('metadata');
-    expect(config).toHaveProperty('navigation');
-    expect(config).toHaveProperty('music');
-    expect(config).toHaveProperty('home');
-    expect(config).toHaveProperty('image');
-    expect(config).toHaveProperty('photography');
-    expect(config).toHaveProperty('effects');
-    expect(typeof config.metadata).toBe('object');
-    expect(typeof config.navigation).toBe('object');
-    expect(typeof config.music).toBe('string');
-    expect(typeof config.home).toBe('object');
-    expect(typeof config.image).toBe('object');
-    expect(typeof config.photography).toBe('object');
-    expect(typeof config.effects).toBe('object');
-  });
-
-  it('provides the configured navigation order', () => {
-    const nav = siteConfig.navigation;
-    expect(nav).toBeDefined();
-    expect(Array.isArray(nav.order)).toBe(true);
-  });
-
-  it('resolves the homepage configuration with expected structure', () => {
-    const home = resolveHomePageConfig(siteConfig.home);
-    expect(home).toBeDefined();
-    expect(home.hero).toBeDefined();
-    expect(typeof home.hero.eyebrow).toBe('string');
-    expect(home.layout).toBeDefined();
-    expect(typeof home.layout.contentWidth).toBe('string');
-    expect(Array.isArray(home.layout.sectionOrder)).toBe(true);
-    expect(home.editorialHero).toBeDefined();
-    expect(Array.isArray(home.editorialHero.deckFields)).toBe(true);
-    expect(typeof home.editorialHero.showDeckDivider).toBe('boolean');
-    expect(home.featuredMedia).toBeDefined();
-    expect(Array.isArray(home.featuredMedia.items)).toBe(true);
-    expect(home.featuredMedia.carousel).toBeDefined();
-    expect(typeof home.featuredMedia.carousel.ariaLabel).toBe('string');
-    expect(typeof home.featuredMedia.carousel.prevButtonAriaLabel).toBe('string');
-    expect(typeof home.featuredMedia.carousel.nextButtonAriaLabel).toBe('string');
-    expect(typeof home.featuredMedia.carousel.emptyText).toBe('string');
-    expect(typeof home.featuredMedia.carousel.showNavigationArrows).toBe('boolean');
-    expect(typeof home.featuredMedia.carousel.showIndicator).toBe('boolean');
-    expect(typeof home.featuredMedia.carousel.counterPadLength).toBe('number');
-    expect(home.featuredMedia.carousel.visual).toBeDefined();
-    expect(typeof home.featuredMedia.carousel.visual.spaceBetween).toBe('number');
-    expect(home.featuredMedia.carousel.visual.slideWidth).toBeDefined();
-    expect(typeof home.featuredMedia.carousel.visual.slideWidth.desktop).toBe('string');
-    expect(typeof home.featuredMedia.carousel.visual.slideWidth.tablet).toBe('string');
-    expect(typeof home.featuredMedia.carousel.visual.slideWidth.mobile).toBe('string');
-    expect(typeof home.featuredMedia.carousel.visual.inactiveOpacity).toBe('number');
-  });
-
-  it('provides explicit photography grid configuration', () => {
-    const photo = siteConfig.photography;
-    expect(photo).toBeDefined();
-    expect(photo.grid).toBeDefined();
-    expect(typeof photo.grid.columns.desktop).toBe('number');
-    expect(typeof photo.grid.columns.mobile).toBe('number');
-    expect(typeof photo.grid.gap).toBe('string');
-  });
-
-  it('provides explicit SEO metadata', () => {
-    const meta = siteConfig.metadata;
-    expect(meta).toBeDefined();
-    expect(typeof meta.siteUrl).toBe('string');
-    expect(typeof meta.defaultTitle).toBe('string');
-    expect(typeof meta.defaultDescription).toBe('string');
-    expect(meta.keyword).toBeDefined();
-  });
-
   it('resolves the configured music filename and public path', () => {
     const config = siteConfig;
     const music = resolveMusicConfig(siteConfig.music);
@@ -281,12 +282,6 @@ describe('site configuration parsing', () => {
     );
   });
 
-  it('provides validated effects configuration for the layout', () => {
-    const effects = siteConfig.effects;
-    expect(effects).toBeDefined();
-    expect(effects.starfield).toBeDefined();
-    expect(typeof effects.starfield.enabled).toBe('boolean');
-  });
 });
 
 describe('site configuration file loading', () => {

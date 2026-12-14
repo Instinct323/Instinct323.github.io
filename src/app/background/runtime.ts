@@ -1,29 +1,35 @@
-import type { StarfieldEffectConfig } from './types';
-import {
-  parseHexColor,
-  calculateDistance,
-  randomRange,
-  getOrCreateCell,
-  calculateConnectionOpacity,
-  DPR_CAP,
-  IDLE_RESTART_TIME,
-  STAR_POINTS,
-  starDensities,
-  type CellGrid,
-  type Star,
-} from './utils';
+import type { BackgroundEffectsConfig, MeteorEffectConfig, StarfieldEffectConfig } from './types';
+import { readBassIntensity } from '../music/record-control';
+import { DPR_CAP, randomRange } from './utils';
 
-interface PointerState {
-  x: number | null;
-  y: number | null;
+interface Star {
+  x: number;
+  y: number;
+  radius: number;
+  phase: number;
+  lifetimeMs: number;
+}
+
+interface Meteor {
+  start: number;
+  x: number;
+  y: number;
+  directionX: number;
+  directionY: number;
+  endX: number;
+  endY: number;
+  travelMs: number;
+  decayMs: number;
+  length: number;
 }
 
 interface StarfieldState {
   stars: Star[];
-  cells: CellGrid;
-  pointer: PointerState;
+  meteors: Meteor[];
+  nextMeteorSample: number;
+  elapsed: number;
+  previousTime: number | null;
   rafId: number;
-  idleTimeoutId: ReturnType<typeof setTimeout> | null;
   width: number;
   height: number;
   isVisible: boolean;
@@ -32,369 +38,213 @@ interface StarfieldState {
 export interface StarfieldContext {
   backgroundCanvas: HTMLCanvasElement;
   starsCanvas: HTMLCanvasElement;
-  config: StarfieldEffectConfig;
+  config: BackgroundEffectsConfig;
   ctxBg: CanvasRenderingContext2D;
   ctxSt: CanvasRenderingContext2D;
-  starRgb: { r: number; g: number; b: number };
-  cellSize: number;
 }
 
-function createStar(x: number, y: number, config: StarfieldEffectConfig): Star {
-  const size = randomRange(config.starSize.min, config.starSize.max);
-  const shape = config.starShapes[Math.floor(Math.random() * config.starShapes.length)] as 'circle' | 'star';
-  const speedX = (Math.random() - 0.5) * config.speedFactor;
-  const speedY = (Math.random() - 0.5) * config.speedFactor;
-  const rotationSpeed = randomRange(config.rotationSpeed.min, config.rotationSpeed.max);
-  const depth = Math.random();
-  // Connection-gating interaction:
-  //   - `connectionsWhenNoMouse` is the master switch (false = no connections ever)
-  //   - `percentStarsConnecting` controls probabilistic connection eligibility per star
-  //   - `mouseRadius` in shouldDrawConnection() allows ALL nearby stars to connect when
-  //     the pointer is inside the radius (independent of `canConnect` flag).
-  // `canConnect` is the per-star eligibility flag, not the global gate.
-  const canConnect = config.connectionsWhenNoMouse && Math.random() < config.percentStarsConnecting / 100;
-
-  return {
-    x,
-    y,
-    size: size * depth,
-    shape,
-    speedX,
-    speedY,
-    rotation: 0,
-    rotationSpeed,
-    depth,
-    canConnect,
-    originalX: x,
-    originalY: y,
-  };
-}
-
-function resizeCanvas(
-  state: StarfieldState,
-  context: StarfieldContext,
-): void {
+function resizeCanvas(state: StarfieldState, context: StarfieldContext): void {
   const { backgroundCanvas, starsCanvas, ctxBg, ctxSt } = context;
   const dpr = Math.min(window.devicePixelRatio || 1, DPR_CAP);
   state.width = window.innerWidth;
   state.height = window.innerHeight;
 
-  backgroundCanvas.width = Math.floor(state.width * dpr);
-  backgroundCanvas.height = Math.floor(state.height * dpr);
-  backgroundCanvas.style.width = `${state.width}px`;
-  backgroundCanvas.style.height = `${state.height}px`;
-
-  starsCanvas.width = Math.floor(state.width * dpr);
-  starsCanvas.height = Math.floor(state.height * dpr);
-  starsCanvas.style.width = `${state.width}px`;
-  starsCanvas.style.height = `${state.height}px`;
+  for (const canvas of [backgroundCanvas, starsCanvas]) {
+    canvas.width = Math.floor(state.width * dpr);
+    canvas.height = Math.floor(state.height * dpr);
+    canvas.style.width = `${state.width}px`;
+    canvas.style.height = `${state.height}px`;
+  }
 
   ctxBg.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctxSt.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
-function createStars(state: StarfieldState, context: StarfieldContext): void {
-  state.stars.length = 0;
+function createStars(state: StarfieldState, config: StarfieldEffectConfig): void {
+  const count = Math.ceil(state.width * state.height / config.starDensity);
+  const minRadius = 0.65 + (config.starSize.min - 1) * 1.45 / 4;
+  const maxRadius = 0.65 + (config.starSize.max - 1) * 1.45 / 4;
 
-  const numberOfStars = starDensities[context.config.starDensity] * state.width * state.height;
-
-  for (let i = 0; i < numberOfStars; i++) {
-    const x = Math.random() * state.width;
-    const y = Math.random() * state.height;
-    const star = createStar(x, y, context.config);
-    state.stars.push(star);
-  }
+  state.stars = Array.from({ length: count }, () => ({
+    x: Math.random() * state.width,
+    y: Math.random() * state.height,
+    radius: randomRange(minRadius, maxRadius),
+    phase: Math.random(),
+    lifetimeMs: randomRange(config.lifetimeMs.min, config.lifetimeMs.max),
+  }));
 }
 
-function updateStarPositionForParallax(state: StarfieldState, config: StarfieldEffectConfig): void {
-  if (!config.parallaxEffect || state.pointer.x === null || state.pointer.y === null) return;
+function drawStars(state: StarfieldState, context: StarfieldContext): void {
+  const { ctxSt, config: { starfield: config } } = context;
+  const riseRatio = 1 - config.fadeRatio;
+  ctxSt.clearRect(0, 0, state.width, state.height);
+  ctxSt.fillStyle = '#ffffff';
+  ctxSt.shadowColor = '#94ccff';
+  ctxSt.shadowBlur = 7;
 
-  const dx = (state.width / 2 - state.pointer.x) / config.parallaxStrength;
-  const dy = (state.height / 2 - state.pointer.y) / config.parallaxStrength;
-
-  state.stars.forEach((star) => {
-    star.x = star.originalX + dx * (1 - star.depth);
-    star.y = star.originalY + dy * (1 - star.depth);
-  });
-}
-
-function drawStar(star: Star, ctxSt: CanvasRenderingContext2D, config: StarfieldEffectConfig): void {
-  ctxSt.beginPath();
-  ctxSt.fillStyle = config.starColor;
-  ctxSt.globalAlpha = config.starOpacity;
-
-  switch (star.shape) {
-    case 'circle':
-      ctxSt.arc(star.x, star.y, star.size, 0, Math.PI * 2);
-      break;
-    case 'star':
-      drawStarShape(ctxSt, star);
-      break;
+  for (const star of state.stars) {
+    const phase = (state.elapsed / star.lifetimeMs + star.phase) % 1;
+    // At 0 only fade in; at 1 only fade out. The missing stage is instantaneous.
+    const progress = phase < riseRatio
+      ? phase / riseRatio
+      : (1 - phase) / config.fadeRatio;
+    const pulse = ((1 - Math.cos(Math.PI * progress)) / 2) ** 3;
+    ctxSt.globalAlpha = 0.14 + 0.86 * pulse;
+    ctxSt.beginPath();
+    ctxSt.arc(star.x, star.y, star.radius * (0.65 + pulse * 0.55), 0, Math.PI * 2);
+    ctxSt.fill();
   }
 
-  ctxSt.closePath();
-  ctxSt.fill();
   ctxSt.globalAlpha = 1;
 }
 
-function drawStarShape(ctxSt: CanvasRenderingContext2D, star: Star): void {
-  ctxSt.save();
-  ctxSt.translate(star.x, star.y);
-  ctxSt.rotate(star.rotation);
-  ctxSt.beginPath();
-
-  for (let i = 0; i < STAR_POINTS; i++) {
-    ctxSt.lineTo(0, -star.size / 2);
-    ctxSt.translate(0, -star.size / 2);
-    ctxSt.rotate((Math.PI * 2) / 10);
-    ctxSt.lineTo(0, -star.size / 2);
-    ctxSt.translate(0, -star.size / 2);
-    ctxSt.rotate(-((Math.PI * 6) / 10));
-  }
-
-  ctxSt.lineTo(0, -star.size / 2);
-  ctxSt.restore();
+function createMeteor(state: StarfieldState, config: MeteorEffectConfig): Meteor {
+  const x = randomRange(0, state.width);
+  const y = randomRange(0, state.height);
+  const isShower = Math.random() < config.showerRatio;
+  const offsetX = x - config.radiant.x * state.width;
+  const offsetY = y - config.radiant.y * state.height;
+  const radiantDistance = Math.hypot(offsetX, offsetY);
+  // At the radiant itself the outward direction is undefined; choose a finite axis.
+  const angle = isShower ? 0 : randomRange(0, Math.PI * 2);
+  const directionX = isShower ? (radiantDistance === 0 ? 0 : offsetX / radiantDistance) : Math.cos(angle);
+  const directionY = isShower ? (radiantDistance === 0 ? 1 : offsetY / radiantDistance) : Math.sin(angle);
+  const speed = randomRange(config.speed.min, config.speed.max);
+  const decayMs = randomRange(config.decayMs.min, config.decayMs.max);
+  // Foreshorten shower trails near the radiant without changing speed or lifetime.
+  const length = Math.min(
+    245,
+    Math.min(state.width * 0.66, state.height * 0.8) * 0.38,
+    isShower ? radiantDistance : Infinity,
+  );
+  return {
+    start: state.elapsed,
+    x,
+    y,
+    directionX,
+    directionY,
+    endX: x + directionX * config.maxDistance,
+    endY: y + directionY * config.maxDistance,
+    travelMs: config.maxDistance / speed * 1000,
+    decayMs,
+    length,
+  };
 }
 
-function shouldDrawConnection(
-  star: Star,
-  otherStar: Star,
-  pointer: PointerState,
-  distance: number,
-  maxDistance: number,
-  mouseRadius: number,
-): boolean {
-  let pointerDistance = Infinity;
+function drawMeteor(elapsed: number, ctxBg: CanvasRenderingContext2D, meteor: Meteor): void {
+  const age = elapsed - meteor.start;
+  const progress = age / meteor.decayMs;
+  const { directionX, directionY, length } = meteor;
+  const travelProgress = Math.min(1, age / meteor.travelMs);
+  const x = meteor.x + (meteor.endX - meteor.x) * travelProgress;
+  const y = meteor.y + (meteor.endY - meteor.y) * travelProgress;
+  const tailX = x - length * directionX;
+  const tailY = y - length * directionY;
 
-  if (pointer.x !== null && pointer.y !== null) {
-    pointerDistance = calculateDistance(star.x, star.y, pointer.x, pointer.y);
-  }
-
-  return distance < maxDistance && (pointerDistance < mouseRadius || (star.canConnect && otherStar.canConnect));
+  ctxBg.save();
+  ctxBg.shadowColor = '#94ccff';
+  ctxBg.shadowBlur = 7;
+  ctxBg.globalAlpha = Math.sin(progress * Math.PI);
+  const tail = ctxBg.createLinearGradient(x, y, tailX, tailY);
+  tail.addColorStop(0, '#ffffff');
+  tail.addColorStop(0.22, '#b4ddffcc');
+  tail.addColorStop(1, '#81baff00');
+  ctxBg.fillStyle = tail;
+  ctxBg.beginPath();
+  ctxBg.moveTo(x + directionY * 1.7, y - directionX * 1.7);
+  ctxBg.lineTo(tailX, tailY);
+  ctxBg.lineTo(x - directionY * 1.7, y + directionX * 1.7);
+  ctxBg.fill();
+  ctxBg.fillStyle = '#ffffff';
+  ctxBg.beginPath();
+  ctxBg.arc(x, y, 2.6, 0, Math.PI * 2);
+  ctxBg.fill();
+  ctxBg.restore();
 }
 
-function drawConnectionLine(
-  star: Star,
-  otherStar: Star,
-  ctxSt: CanvasRenderingContext2D,
-  config: StarfieldEffectConfig,
-  starRgb: { r: number; g: number; b: number },
-  distance: number,
-): void {
-  ctxSt.beginPath();
-  ctxSt.moveTo(star.x, star.y);
-  ctxSt.lineTo(otherStar.x, otherStar.y);
-
-  const opacity = calculateConnectionOpacity(distance, config.maxDistance, config.linkOpacity);
-  ctxSt.strokeStyle = `rgba(${starRgb.r}, ${starRgb.g}, ${starRgb.b}, ${opacity})`;
-  ctxSt.lineWidth = config.lineThickness;
-  ctxSt.stroke();
-}
-
-function processNeighbourCell(
-  star: Star,
-  neighbourCell: Star[],
-  state: StarfieldState,
-  context: StarfieldContext,
-): void {
-  neighbourCell.forEach((otherStar) => {
-    if (otherStar === star) return;
-
-    const distance = calculateDistance(star.x, star.y, otherStar.x, otherStar.y);
-    if (!shouldDrawConnection(star, otherStar, state.pointer, distance, context.config.maxDistance, context.config.mouseRadius)) {
-      return;
-    }
-    drawConnectionLine(star, otherStar, context.ctxSt, context.config, context.starRgb, distance);
-  });
-}
-
-function drawConnections(
-  star: Star,
-  state: StarfieldState,
-  context: StarfieldContext,
-): void {
-  const cellX = Math.floor(star.x / context.cellSize);
-  const cellY = Math.floor(star.y / context.cellSize);
-
-  for (let i = -1; i <= 1; i++) {
-    for (let j = -1; j <= 1; j++) {
-      const neighbourCell = state.cells[String(cellX + i)]?.[String(cellY + j)];
-      if (!neighbourCell) continue;
-      processNeighbourCell(star, neighbourCell, state, context);
-    }
-  }
-}
-
-function updateStar(star: Star, width: number, height: number): void {
-  star.x += star.speedX;
-  star.y += star.speedY;
-
-  if (star.shape === 'star') {
-    star.rotation += star.rotationSpeed;
-  }
-
-  if (star.x > width || star.x < 0) {
-    star.speedX = -star.speedX;
-  }
-  if (star.y > height || star.y < 0) {
-    star.speedY = -star.speedY;
-  }
-}
-
-function animateFrame(state: StarfieldState, context: StarfieldContext): void {
-  updateStarPositionForParallax(state, context.config);
-  context.ctxSt.clearRect(0, 0, state.width, state.height);
-
-  // Rebuild the spatial cell grid every frame: parallax + per-star drift move stars
-  // across cell boundaries, so a frame-1 index would miss neighbor pairs on frame 2.
-  // O(n) is acceptable because cellSize === maxDistance, so each connection check
-  // only scans a 3x3 window of cells.
-  state.cells = {};
-
-  state.stars.forEach((star) => {
-    updateStar(star, state.width, state.height);
-    drawStar(star, context.ctxSt, context.config);
-    getOrCreateCell(state.cells, Math.floor(star.x / context.cellSize), Math.floor(star.y / context.cellSize)).push(star);
-    drawConnections(star, state, context);
-  });
-}
-
-function animateStars(state: StarfieldState, context: StarfieldContext): void {
-  if (!state.isVisible) return;
-
-  animateFrame(state, context);
-  state.rafId = requestAnimationFrame(() => animateStars(state, context));
-}
-
-function setPointerPosition(
-  clientX: number,
-  clientY: number,
-  state: StarfieldState,
-): void {
-  state.pointer.x = clientX;
-  state.pointer.y = clientY;
-
-  if (state.idleTimeoutId) {
-    clearTimeout(state.idleTimeoutId);
-  }
-
-  state.idleTimeoutId = setTimeout(() => {
-    state.pointer.x = null;
-    state.pointer.y = null;
-  }, IDLE_RESTART_TIME);
-}
-
-function handleVisibilityChange(state: StarfieldState, context: StarfieldContext): void {
-  state.isVisible = !document.hidden;
-  if (state.isVisible && !state.rafId) {
-    state.rafId = requestAnimationFrame(() => animateStars(state, context));
-  } else if (!state.isVisible && state.rafId) {
-    cancelAnimationFrame(state.rafId);
-    state.rafId = 0;
-  }
-}
-
-function handleResize(state: StarfieldState, context: StarfieldContext): void {
-  state.cells = {};
-  resizeCanvas(state, context);
-  context.ctxBg.clearRect(0, 0, state.width, state.height);
-  createStars(state, context);
-}
-
-type StarfieldEventHandlers = {
-  handleTouchStart: (_event: TouchEvent) => void;
-  handleTouchMove: (_event: TouchEvent) => void;
-  handleMouseMove: (_event: MouseEvent) => void;
-  handleVisibilityChange: () => void;
-  handleResize: () => void;
-};
-
-function addEventListeners(handlers: StarfieldEventHandlers) {
-  window.addEventListener('resize', handlers.handleResize);
-  window.addEventListener('mousemove', handlers.handleMouseMove);
-  window.addEventListener('touchstart', handlers.handleTouchStart as EventListener);
-  window.addEventListener('touchmove', handlers.handleTouchMove as EventListener);
-  document.addEventListener('visibilitychange', handlers.handleVisibilityChange);
-}
-
-function removeEventListeners(handlers: StarfieldEventHandlers) {
-  window.removeEventListener('resize', handlers.handleResize);
-  window.removeEventListener('mousemove', handlers.handleMouseMove);
-  window.removeEventListener('touchstart', handlers.handleTouchStart as EventListener);
-  window.removeEventListener('touchmove', handlers.handleTouchMove as EventListener);
-  document.removeEventListener('visibilitychange', handlers.handleVisibilityChange);
+function drawMeteors(state: StarfieldState, ctx: CanvasRenderingContext2D): void {
+  if (!state.meteors.length) return;
+  ctx.clearRect(0, 0, state.width, state.height);
+  state.meteors = state.meteors.filter(meteor => state.elapsed - meteor.start < meteor.decayMs);
+  for (const meteor of state.meteors) drawMeteor(state.elapsed, ctx, meteor);
 }
 
 /**
- * Bootstraps the starfield canvas animation.
- *
- * Lifecycle (in order):
- *   1. Resize — canvas backing store is sized to `window.innerWidth/Height` × `DPR_CAP`.
- *   2. Seed — `state.stars` is populated from `starDensities[config.starDensity]`.
- *   3. RAF + listeners — a `requestAnimationFrame` loop drives `animateStars`;
- *      `resize`/`mousemove`/`touchstart`/`touchmove`/`visibilitychange` are wired.
- *
- * The returned teardown function MUST be invoked when the host component unmounts
- * (Astro view transitions, route change, etc.). It cancels the RAF, clears the
- * idle pointer timeout, and removes every window/document listener registered
- * above. Forgetting to call it leaks listeners and keeps the animation alive
- * after the canvas is gone.
- *
- * @returns A teardown handle — call it on unmount to release resources.
+ * Renders fixed, independently twinkling stars and occasional meteors.
+ * The returned teardown cancels animation and removes lifecycle listeners.
  */
 export function initStarfieldCore(
   backgroundCanvas: HTMLCanvasElement,
   starsCanvas: HTMLCanvasElement,
-  config: StarfieldEffectConfig,
+  config: BackgroundEffectsConfig,
   ctxBg: CanvasRenderingContext2D,
   ctxSt: CanvasRenderingContext2D,
 ): () => void {
   const state: StarfieldState = {
     stars: [],
-    cells: {},
-    pointer: { x: null, y: null },
+    meteors: [],
+    nextMeteorSample: 1200,
+    elapsed: 0,
+    previousTime: null,
     rafId: 0,
-    idleTimeoutId: null,
     width: 0,
     height: 0,
-    isVisible: true,
+    isVisible: !document.hidden,
+  };
+  const context: StarfieldContext = { backgroundCanvas, starsCanvas, config, ctxBg, ctxSt };
+
+  const animateFrame = (now: number): void => {
+    state.rafId = 0;
+    if (!state.isVisible) return;
+
+    // The first RAF is time zero; hidden time never advances the animation clock.
+    if (state.previousTime !== null) {
+      state.elapsed += now - state.previousTime;
+    }
+    state.previousTime = now;
+    drawStars(state, context);
+
+    const { meteor } = config;
+    if (meteor.enabled && state.elapsed >= state.nextMeteorSample) {
+      const intensity = readBassIntensity(meteor.music);
+      const probability = intensity === null ? meteor.prob : meteor.music.prob * intensity ** 2;
+      if (probability === 1 || Math.random() < probability) {
+        state.meteors.push(createMeteor(state, meteor));
+      }
+      // Skip missed samples instead of catching up in a burst after a delayed frame.
+      state.nextMeteorSample = state.elapsed + meteor.sampleIntervalMs;
+    }
+    drawMeteors(state, ctxBg);
+
+    state.rafId = requestAnimationFrame(animateFrame);
+  };
+  const handleResize = (): void => {
+    resizeCanvas(state, context);
+    createStars(state, config.starfield);
+    drawStars(state, context);
+    drawMeteors(state, ctxBg);
+  };
+  const handleVisibilityChange = (): void => {
+    state.isVisible = !document.hidden;
+    state.previousTime = null;
+    if (!state.isVisible && state.rafId) {
+      cancelAnimationFrame(state.rafId);
+      state.rafId = 0;
+    } else if (state.isVisible && !state.rafId) {
+      state.rafId = requestAnimationFrame(animateFrame);
+    }
   };
 
-  const context: StarfieldContext = {
-    backgroundCanvas,
-    starsCanvas,
-    config,
-    ctxBg,
-    ctxSt,
-    starRgb: parseHexColor(config.starColor),
-    cellSize: config.maxDistance,
-  };
-
-  handleResize(state, context);
-  state.rafId = requestAnimationFrame(() => animateStars(state, context));
-
-  const handlers: StarfieldEventHandlers = {
-    handleTouchStart: (event: TouchEvent) => {
-      const touch = event.touches[0];
-      if (touch) setPointerPosition(touch.clientX, touch.clientY, state);
-    },
-    handleTouchMove: (event: TouchEvent) => {
-      const touch = event.touches[0];
-      if (touch) setPointerPosition(touch.clientX, touch.clientY, state);
-    },
-    handleMouseMove: (event: MouseEvent) => setPointerPosition(event.clientX, event.clientY, state),
-    handleVisibilityChange: () => handleVisibilityChange(state, context),
-    handleResize: () => handleResize(state, context),
-  };
-  addEventListeners(handlers);
+  handleResize();
+  if (state.isVisible) {
+    state.rafId = requestAnimationFrame(animateFrame);
+  }
+  window.addEventListener('resize', handleResize);
+  document.addEventListener('visibilitychange', handleVisibilityChange);
 
   return () => {
-    if (state.rafId) {
-      cancelAnimationFrame(state.rafId);
-    }
-    if (state.idleTimeoutId) {
-      clearTimeout(state.idleTimeoutId);
-    }
-    removeEventListeners(handlers);
+    if (state.rafId) cancelAnimationFrame(state.rafId);
+    window.removeEventListener('resize', handleResize);
+    document.removeEventListener('visibilitychange', handleVisibilityChange);
   };
 }

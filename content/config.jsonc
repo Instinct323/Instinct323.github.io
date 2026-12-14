@@ -101,21 +101,27 @@
   "effects": {
     "starfield": {
       "enabled": true,
-      "starDensity": "high",
-      "starSize": {"min": 1.0, "max": 5.0},
-      "speedFactor": 0.5,
-      "maxDistance": 60,
-      "linkOpacity": 0.5,
-      "starOpacity": 1.0,
-      "starColor": "#ffffff",
-      "starShapes": ["circle", "star"],
-      "parallaxEffect": true,
-      "parallaxStrength": 1,
-      "mouseRadius": 200,
-      "rotationSpeed": {"min": 0.001, "max": 0.003},
-      "connectionsWhenNoMouse": false,
-      "percentStarsConnecting": 30,
-      "lineThickness": 2
+      "starDensity": 7200, // CSS px² per star; larger values produce fewer stars.
+      "starSize": {"min": 1.0, "max": 6.0},
+      "lifetimeMs": {"min": 1750, "max": 4800}, // Twinkle cycle in ms, sampled once per star.
+      "fadeRatio": 0.5 // Cycle fraction spent fading out; the remainder fades in.
+    },
+    "meteor": {
+      "enabled": true,
+      "sampleIntervalMs": 20,
+      "prob": 0.02,
+      "music": {
+        "prob": 0.5,
+        "fftSize": 2048, // FFT window in samples. Larger windows improve frequency resolution but blur timing.
+        "frequencyHz": {"min": 40, "max": 200}, // Frequency band (Hz) monitored for increases in spectral intensity.
+        "averageMs": 1000, // Time constant (ms) for the moving average of spectral flux. Lower values adapt faster.
+        "releaseMs": 200 // Time constant (ms) for intensity decay after a beat. Higher values prolong the effect.
+      },
+      "radiant": {"x": 0.75, "y": -0.3}, // Viewport-normalized; values outside [0, 1] place it off-screen.
+      "showerRatio": 0.97, // Fraction moving away from the radiant.
+      "maxDistance": 200, // Head travel limit in CSS px; motion stops while decay continues.
+      "speed": {"min": 100, "max": 500}, // CSS px/s, sampled once per meteor.
+      "decayMs": {"min": 1000, "max": 1500} // Lifetime in ms, sampled once per meteor.
     }
   }
 }

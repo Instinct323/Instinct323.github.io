@@ -66,7 +66,8 @@ export function initPublicationPanelToggles(root: HTMLElement): () => void {
 export function initPublicationLinkCue(root: HTMLElement): (() => void) | undefined {
   const publications = root.querySelector<HTMLElement>('.publication-section');
   const links = root.querySelector<HTMLElement>('.links-section');
-  if (!publications || !links) return;
+  const alphaXiv = links?.querySelector<HTMLAnchorElement>('[data-link-key="alphaxiv" i]');
+  if (!publications || !links || !alphaXiv) return;
 
   const controller = new AbortController();
   const { signal } = controller;
@@ -76,10 +77,11 @@ export function initPublicationLinkCue(root: HTMLElement): (() => void) | undefi
     const mouseInside = mousePosition !== null
       && mousePosition.x >= bounds.left && mousePosition.x < bounds.right
       && mousePosition.y >= bounds.top && mousePosition.y < bounds.bottom;
-    const distance = bounds.top - links.getBoundingClientRect().bottom;
+    const linkBounds = links.getBoundingClientRect();
+    const distance = bounds.top - linkBounds.bottom;
     const threshold = 1.5 * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-    const aboveLinks = links.getBoundingClientRect().top - bounds.bottom;
-    links.toggleAttribute('data-publication-cue', aboveLinks <= threshold && (mouseInside || distance <= threshold));
+    const aboveLinks = linkBounds.top - bounds.bottom;
+    alphaXiv.toggleAttribute('data-glow', aboveLinks <= threshold && (mouseInside || distance <= threshold));
   };
 
   let frame = 0;
@@ -110,7 +112,7 @@ export function initPublicationLinkCue(root: HTMLElement): (() => void) | undefi
   const cleanup = (): void => {
     controller.abort();
     cancelAnimationFrame(frame);
-    links.removeAttribute('data-publication-cue');
+    alphaXiv.removeAttribute('data-glow');
   };
   update();
   return cleanup;
