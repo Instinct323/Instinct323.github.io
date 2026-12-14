@@ -149,8 +149,8 @@ const categories = loadMediaTree(imageConfig, grid);
 
   @media (max-width: 767px) {
     .sticky-nav {
-      /* Keep same gap-sm on mobile */
-      padding-bottom: var(--photo-gap-sm);
+      /* Prevent the glow-space margin from collapsing through the nav. */
+      display: flow-root;
     }
 
     .nav-inner {
