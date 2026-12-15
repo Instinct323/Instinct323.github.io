@@ -9,7 +9,8 @@ const config: BackgroundEffectsConfig = {
     enabled: true,
     starDensity: 7200,
     starSize: { min: 1, max: 5 },
-    lifetimeMs: { min: 1750, max: 4800 },
+    // Keep star renewals out of meteor-specific random sampling assertions.
+    lifetimeMs: { min: 1750000, max: 4800000 },
     fadeRatio: 0.5,
   },
   meteor: {
@@ -44,6 +45,10 @@ function makeCanvas() {
 let frame: FrameRequestCallback;
 let cleanup: (() => void) | undefined;
 beforeEach(() => {
+  const math = Object.create(Math) as Math;
+  math.random = () => 0;
+  vi.stubGlobal('Math', math);
+
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   vi.stubGlobal('requestAnimationFrame', vi.fn((cb: FrameRequestCallback) => {
     frame = cb;
@@ -60,6 +65,7 @@ afterEach(() => {
 });
 
 it('changes star sizes without moving the stars or reacting to the pointer', () => {
+  vi.spyOn(Math, 'random').mockReturnValue(0.25);
   const stars = makeCanvas();
   cleanup = initStarfield(makeCanvas().canvas, stars.canvas, config);
   stars.ctx.arc.mockClear();
@@ -603,7 +609,7 @@ it.each([
   [0, 0, 0], [0, 500, 0.125], [0, 999, ((1 - Math.cos(Math.PI * 0.999)) / 2) ** 3],
   [0.25, 0, 0], [0.25, 375, 0.125], [0.25, 750, 1], [0.25, 875, 0.125],
   [1, 0, 1], [1, 500, 0.125], [1, 999, ((1 - Math.cos(Math.PI * 0.001)) / 2) ** 3],
-])('uses fadeRatio %s at %s ms with pulse %s and repeats', (fadeRatio, time, pulse) => {
+])('uses fadeRatio %s at %s ms with pulse %s across lifetimes', (fadeRatio, time, pulse) => {
   vi.spyOn(Math, 'random').mockReturnValue(0);
   const stars = makeCanvas();
   const alphas: number[] = [];
@@ -618,14 +624,15 @@ it.each([
   });
   frame(0);
   frame(time);
-  expect(alphas.at(-1)).toBeCloseTo(0.14 + 0.86 * pulse);
+  expect(alphas.at(-1)).toBeCloseTo(pulse);
   expect(stars.ctx.fillStyle).toBe('#ffffff');
   expect(stars.ctx.arc.mock.calls.at(-1)![2]).toBeCloseTo(0.65 * (0.65 + pulse * 0.55));
-  frame(time + 1000);
-  expect(alphas.at(-1)).toBeCloseTo(0.14 + 0.86 * pulse);
+  frame(1000);
+  frame(1000 + time);
+  expect(alphas.at(-1)).toBeCloseTo(pulse);
 });
 
-it('samples each star lifetime and initial phase independently, without resampling on frames', () => {
+it('renews only expired stars with fresh positions, sizes and lifetimes', () => {
   const random = vi.spyOn(Math, 'random').mockReturnValue(0)
     .mockReturnValueOnce(0).mockReturnValueOnce(0).mockReturnValueOnce(0)
     .mockReturnValueOnce(0).mockReturnValueOnce(0)
@@ -642,13 +649,98 @@ it('samples each star lifetime and initial phase independently, without resampli
     },
     meteor: { ...config.meteor, enabled: false },
   });
-  expect(alphas.slice(-2)).toEqual([expect.closeTo(0.14), expect.closeTo(0.14 + 0.86 * 0.125)]);
+  expect(alphas.slice(-2)).toEqual([expect.closeTo(0), expect.closeTo(0.125)]);
   frame(0);
   frame(500);
   expect(alphas.slice(-2)).toEqual([expect.closeTo(1), expect.closeTo(1)]);
-  frame(1000);
-  expect(alphas.slice(-2)).toEqual([expect.closeTo(0.14), expect.closeTo(0.14 + 0.86 * 0.125)]);
   expect(random).toHaveBeenCalledTimes(10);
+  random.mockReturnValue(0.5);
+  stars.ctx.arc.mockClear();
+  frame(1000);
+  expect(alphas.slice(-2)).toEqual([expect.closeTo(0), expect.closeTo(0.125)]);
+  expect(stars.ctx.arc.mock.calls[0].slice(0, 3)).toEqual([
+    window.innerWidth / 2, window.innerHeight / 2, expect.closeTo(1.375 * 0.65),
+  ]);
+  expect(stars.ctx.arc.mock.calls[1].slice(0, 2)).toEqual([0, 0]);
+  expect(random).toHaveBeenCalledTimes(14);
+  frame(1500);
+  expect(alphas.slice(-2)).toEqual([expect.closeTo(0.125), expect.closeTo(0)]);
+  expect(random).toHaveBeenCalledTimes(18);
+  frame(2999);
+  expect(random).toHaveBeenCalledTimes(18);
+  frame(3000);
+  expect(random).toHaveBeenCalledTimes(22);
+});
+
+it('fades through transparency on renewal and skips missed lifetimes after a delayed frame', () => {
+  const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+  const stars = makeCanvas();
+  const alphas: number[] = [];
+  stars.ctx.fill.mockImplementation(() => { alphas.push(stars.ctx.globalAlpha); });
+  cleanup = initStarfield(makeCanvas().canvas, stars.canvas, {
+    ...config,
+    starfield: {
+      ...config.starfield, starDensity: window.innerWidth * window.innerHeight,
+      lifetimeMs: { min: 1000, max: 1000 },
+    },
+    meteor: { ...config.meteor, enabled: false },
+  });
+  frame(0);
+  frame(999);
+  expect(alphas.at(-1)).toBeLessThan(0.000001);
+  random.mockReturnValue(0.75);
+  frame(1000);
+  expect(alphas.at(-1)).toBe(0);
+  expect(stars.ctx.arc.mock.calls.at(-1)!.slice(0, 2)).toEqual([
+    window.innerWidth * 0.75, window.innerHeight * 0.75,
+  ]);
+  frame(1001);
+  expect(alphas.at(-1)).toBeGreaterThan(0);
+  expect(alphas.at(-1)).toBeLessThan(0.000001);
+  expect(random).toHaveBeenCalledTimes(9);
+  frame(1000000);
+  expect(alphas.at(-1)).toBe(0);
+  expect(random).toHaveBeenCalledTimes(13);
+  frame(1000500);
+  expect(alphas.at(-1)).toBeCloseTo(1);
+  expect(random).toHaveBeenCalledTimes(13);
+});
+
+it('excludes hidden time from star renewal and starts resized stars at the current clock', () => {
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+  const stars = makeCanvas();
+  cleanup = initStarfield(makeCanvas().canvas, stars.canvas, {
+    ...config,
+    starfield: {
+      ...config.starfield, starDensity: window.innerWidth * window.innerHeight,
+      lifetimeMs: { min: 1000, max: 1000 },
+    },
+    meteor: { ...config.meteor, enabled: false },
+  });
+  frame(0);
+  frame(999);
+  hidden.mockReturnValue(true);
+  document.dispatchEvent(new Event('visibilitychange'));
+  hidden.mockReturnValue(false);
+  document.dispatchEvent(new Event('visibilitychange'));
+  frame(100000);
+  expect(random).toHaveBeenCalledTimes(5);
+  frame(100001);
+  expect(random).toHaveBeenCalledTimes(9);
+
+  vi.stubGlobal('innerWidth', 400);
+  vi.stubGlobal('innerHeight', 300);
+  random.mockReturnValue(0.5);
+  stars.ctx.arc.mockClear();
+  window.dispatchEvent(new Event('resize'));
+  expect(stars.ctx.arc).toHaveBeenCalledTimes(1);
+  expect(stars.ctx.arc.mock.calls[0].slice(0, 2)).toEqual([200, 150]);
+  expect(random).toHaveBeenCalledTimes(14);
+  frame(100500);
+  expect(random).toHaveBeenCalledTimes(14);
+  frame(100501);
+  expect(random).toHaveBeenCalledTimes(18);
 });
 
 it('pauses active meteor motion, lifetime and star phase while hidden', () => {

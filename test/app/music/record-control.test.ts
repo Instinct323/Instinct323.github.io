@@ -353,6 +353,39 @@ describe('record progress and native button control', () => {
     expect(audio.play).toHaveBeenCalledTimes(2);
   });
 
+  it('establishes a bass baseline on playback and resume without emitting an attack', () => {
+    const { spectrum } = mockAudioAnalysis();
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+    initRecordControl();
+    button.click();
+    Object.assign(audio, { paused: false });
+    spectrum.fill(180, 2, 9);
+    expect(readBassIntensity(music)).toBe(0);
+    clock.mockReturnValue(20);
+    expect(readBassIntensity(music)).toBe(0);
+    audio.pause();
+    Object.assign(audio, { paused: false });
+    spectrum.fill(240, 2, 9);
+    clock.mockReturnValue(40);
+    expect(readBassIntensity(music)).toBe(0);
+    clock.mockReturnValue(60);
+    expect(readBassIntensity(music)).toBe(0);
+  });
+
+  it('normalizes early bass changes without a zero-initialized average bias', () => {
+    const { spectrum } = mockAudioAnalysis();
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+    initRecordControl();
+    button.click();
+    Object.assign(audio, { paused: false });
+    expect(readBassIntensity(music)).toBe(0);
+    for (let sample = 1; sample <= 5; sample += 1) {
+      clock.mockReturnValue(sample * 20);
+      spectrum.fill(sample * 20, 2, 9);
+      expect(readBassIntensity(music)).toBeCloseTo(0.5);
+    }
+  });
+
   it('responds to rising bass, decays on sustained notes and ignores treble', () => {
     const { spectrum, analyser } = mockAudioAnalysis();
     const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
@@ -362,16 +395,16 @@ describe('record progress and native button control', () => {
     spectrum.fill(255, 100);
     expect(readBassIntensity(music)).toBe(0);
     spectrum.fill(255, 2, 9); // 46.875–187.5 Hz at 48 kHz / 2048.
-    expect(readBassIntensity(music)).toBe(1);
+    expect(readBassIntensity(music)).toBe(0.5);
     expect(analyser.smoothingTimeConstant).toBe(0);
     clock.mockReturnValue(200);
-    expect(readBassIntensity(music)).toBeCloseTo(Math.exp(-1));
+    expect(readBassIntensity(music)).toBeCloseTo(0.5 * Math.exp(-1));
     spectrum.fill(0);
     clock.mockReturnValue(400);
-    expect(readBassIntensity(music)).toBeCloseTo(Math.exp(-2));
+    expect(readBassIntensity(music)).toBeCloseTo(0.5 * Math.exp(-2));
     clock.mockReturnValue(500);
     spectrum.fill(128, 2, 9);
-    expect(readBassIntensity(music)).toBeCloseTo(1 / (2 - Math.exp(-0.1)));
+    expect(readBassIntensity(music)).toBeCloseTo(1 / (1 + (1 - Math.exp(-0.1)) / (1 - Math.exp(-0.5))));
     audio.pause();
     expect(readBassIntensity(music)).toBeNull();
     Object.assign(audio, { paused: false });
@@ -391,10 +424,15 @@ describe('record progress and native button control', () => {
     expect(analyser.fftSize).toBe(1024);
     clock.mockReturnValue(500);
     spectrum[5] = 255;
-    const attack = 1 / (2 - Math.exp(-1));
+    const attack = 0.5;
     expect(readBassIntensity(settings)).toBeCloseTo(attack);
     clock.mockReturnValue(600);
+    spectrum[5] = 0;
     expect(readBassIntensity(settings)).toBeCloseTo(attack * Math.exp(-1));
+    clock.mockReturnValue(700);
+    spectrum[5] = 255;
+    const average = ((1 - Math.exp(-1)) * Math.exp(-0.4) + 1 - Math.exp(-0.2)) / (1 - Math.exp(-1.4));
+    expect(readBassIntensity(settings)).toBeCloseTo(1 / (1 + average));
   });
 
   it('returns null while unavailable, ended or detached without sampling', () => {
@@ -477,7 +515,7 @@ describe('record progress and native button control', () => {
     spectrum.fill(255);
     window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
     expect(context.close).not.toHaveBeenCalled();
-    expect(readBassIntensity(music)).toBe(1);
+    expect(readBassIntensity(music)).toBe(0);
     window.dispatchEvent(new PageTransitionEvent('pagehide'));
     expect(sessionStorage.getItem(key)).toBe('24');
     expect(source.disconnect).toHaveBeenCalledOnce();

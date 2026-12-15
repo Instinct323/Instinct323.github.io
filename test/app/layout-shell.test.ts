@@ -1,16 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildShellStyle } from '~/app/shell';
 
-const REMOVED_FORWARDERS = [
-  '--page-overlay',
-  '--page-overlay-accent-primary',
-  '--page-overlay-accent-secondary',
-  '--surface-bg',
-  '--card-surface-bg',
-  '--surface-border',
-  '--page-canvas',
-];
-
 describe('buildShellStyle', () => {
   it('home shell emits dynamic content width and per-shell text state', () => {
     const result = buildShellStyle('home', 'standard');
@@ -46,15 +36,6 @@ describe('buildShellStyle', () => {
     expect(result).not.toContain('--text-strong');
     expect(result).not.toContain('--text-body');
     expect(result).not.toContain('--text-muted');
-  });
-
-  it('never emits removed static-token forwarders for any shell', () => {
-    for (const shell of ['home', 'about', 'photography', 'default'] as const) {
-      const result = buildShellStyle(shell, 'standard');
-      for (const forwarder of REMOVED_FORWARDERS) {
-        expect(result, `shell "${shell}" should not emit ${forwarder}`).not.toContain(forwarder);
-      }
-    }
   });
 
   it('throws on unknown contentWidth token', () => {

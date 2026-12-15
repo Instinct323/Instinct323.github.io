@@ -18,6 +18,7 @@ interface BassSpectrum {
   first: number;
   last: number;
   average: number;
+  averageWeight: number;
   intensity: number;
   lastRead: number;
 }
@@ -46,8 +47,11 @@ export function readBassIntensity(config: MeteorEffectConfig['music']): number |
       previous: new Uint8Array(analyser.frequencyBinCount),
       first: Math.ceil(config.frequencyHz.min / binWidth),
       last: Math.min(analyser.frequencyBinCount - 1, Math.floor(config.frequencyHz.max / binWidth)),
-      average: 0, intensity: 0, lastRead: now,
+      average: 0, averageWeight: 0, intensity: 0, lastRead: now,
     };
+    // The first spectrum is a baseline, not an attack from silence.
+    analyser.getByteFrequencyData(analysis.spectrum.previous);
+    return 0;
   }
 
   const state = analysis.spectrum;
@@ -60,8 +64,12 @@ export function readBassIntensity(config: MeteorEffectConfig['music']): number |
   }
 
   const elapsed = now - state.lastRead;
-  state.average += (flux - state.average) * (1 - Math.exp(-elapsed / config.averageMs));
-  const attack = flux === 0 ? 0 : flux / (flux + state.average);
+  const weight = 1 - Math.exp(-elapsed / config.averageMs);
+  state.average += (flux - state.average) * weight;
+  state.averageWeight += (1 - state.averageWeight) * weight;
+  // Normalize only the observed history; zero-filled history exaggerates early attacks.
+  const average = state.averageWeight === 0 ? flux : state.average / state.averageWeight;
+  const attack = flux === 0 ? 0 : flux / (flux + average);
   state.intensity = Math.max(attack, state.intensity * Math.exp(-elapsed / config.releaseMs));
   state.lastRead = now;
   return state.intensity;

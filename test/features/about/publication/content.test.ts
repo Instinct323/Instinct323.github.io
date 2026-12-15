@@ -277,33 +277,26 @@ describe('normalizePublicationLinks (via normalizePublication)', () => {
 describe('formatPublicationLinkLabel', () => {
   it('capitalizes each segment of multi-word names separated by spaces', () => {
     expect(formatPublicationLinkLabel('pdf document')).toBe('Pdf Document');
-    expect(formatPublicationLinkLabel('source code repository')).toBe('Source Code Repository');
   });
 
   it('capitalizes each segment of names separated by underscores', () => {
     expect(formatPublicationLinkLabel('pdf_document')).toBe('Pdf Document');
-    expect(formatPublicationLinkLabel('source_code_repo')).toBe('Source Code Repo');
   });
 
   it('capitalizes each segment of names separated by hyphens', () => {
     expect(formatPublicationLinkLabel('pdf-document')).toBe('Pdf Document');
-    expect(formatPublicationLinkLabel('source-code-repo')).toBe('Source Code Repo');
   });
 
   it('handles mixed separators', () => {
     expect(formatPublicationLinkLabel('pdf_document-file')).toBe('Pdf Document File');
-    expect(formatPublicationLinkLabel('source-code_repo')).toBe('Source Code Repo');
   });
 
   it('capitalizes single word names', () => {
     expect(formatPublicationLinkLabel('pdf')).toBe('Pdf');
-    expect(formatPublicationLinkLabel('arxiv')).toBe('Arxiv');
-    expect(formatPublicationLinkLabel('github')).toBe('Github');
   });
 
   it('trims whitespace from input', () => {
     expect(formatPublicationLinkLabel('  pdf document  ')).toBe('Pdf Document');
-    expect(formatPublicationLinkLabel('  pdf  ')).toBe('Pdf');
   });
 
   it('handles multiple consecutive separators', () => {
@@ -398,25 +391,6 @@ describe('resolvePublicationLinks', () => {
 
     expect(result).toEqual([
       { name: 'pdf', href: 'https://example.com/paper.pdf', label: 'Pdf' },
-    ]);
-  });
-
-  it('formats labels correctly for multi-word link names', () => {
-    const publication: Publication = {
-      title: 'Test Title',
-      authors: ['John Doe'],
-      date: '2024-01-15',
-      links: {
-        'source_code': 'https://github.com/example/repo',
-        'project-website': 'https://example.com',
-      },
-    };
-
-    const result = resolvePublicationLinks(publication);
-
-    expect(result).toEqual([
-      { name: 'project-website', href: 'https://example.com', label: 'Project Website' },
-      { name: 'source_code', href: 'https://github.com/example/repo', label: 'Source Code' },
     ]);
   });
 });

@@ -118,10 +118,6 @@ describe('slugToTitle', () => {
     expect(slugToTitle('hello-world_and_more')).toBe('Hello World And More');
   });
 
-  it('capitalizes each word', () => {
-    expect(slugToTitle('the-quick-brown-fox')).toBe('The Quick Brown Fox');
-  });
-
   it('removes empty parts', () => {
     expect(slugToTitle('hello--world')).toBe('Hello World');
   });

@@ -25,10 +25,11 @@ const starfieldConfig = siteConfig.effects;
       style={`--page-bg-url: url('${backgroundDesktop.src}'); --page-bg-preview: url('${backgroundDesktopPreview}')`}
     ></div>
   </div>
-  <canvas
-    class="site-stars"
-    data-testid="site-stars"
-    data-starfield={JSON.stringify(starfieldConfig)}
-  ></canvas>
 </div>
+<canvas
+  class="site-stars"
+  data-testid="site-stars"
+  data-starfield={JSON.stringify(starfieldConfig)}
+  aria-hidden="true"
+></canvas>
 <canvas class="site-stars-background" aria-hidden="true"></canvas>

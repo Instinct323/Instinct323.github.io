@@ -6,7 +6,7 @@ interface Star {
   x: number;
   y: number;
   radius: number;
-  phase: number;
+  start: number;
   lifetimeMs: number;
 }
 
@@ -60,18 +60,21 @@ function resizeCanvas(state: StarfieldState, context: StarfieldContext): void {
   ctxSt.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
-function createStars(state: StarfieldState, config: StarfieldEffectConfig): void {
-  const count = Math.ceil(state.width * state.height / config.starDensity);
+function createStar(state: StarfieldState, config: StarfieldEffectConfig, initial: boolean): Star {
   const minRadius = 0.65 + (config.starSize.min - 1) * 1.45 / 4;
   const maxRadius = 0.65 + (config.starSize.max - 1) * 1.45 / 4;
+  const x = Math.random() * state.width;
+  const y = Math.random() * state.height;
+  const radius = randomRange(minRadius, maxRadius);
+  const phase = initial ? Math.random() : 0;
+  const lifetimeMs = randomRange(config.lifetimeMs.min, config.lifetimeMs.max);
 
-  state.stars = Array.from({ length: count }, () => ({
-    x: Math.random() * state.width,
-    y: Math.random() * state.height,
-    radius: randomRange(minRadius, maxRadius),
-    phase: Math.random(),
-    lifetimeMs: randomRange(config.lifetimeMs.min, config.lifetimeMs.max),
-  }));
+  return { x, y, radius, start: state.elapsed - phase * lifetimeMs, lifetimeMs };
+}
+
+function createStars(state: StarfieldState, config: StarfieldEffectConfig): void {
+  const count = Math.ceil(state.width * state.height / config.starDensity);
+  state.stars = Array.from({ length: count }, () => createStar(state, config, true));
 }
 
 function drawStars(state: StarfieldState, context: StarfieldContext): void {
@@ -82,14 +85,19 @@ function drawStars(state: StarfieldState, context: StarfieldContext): void {
   ctxSt.shadowColor = '#94ccff';
   ctxSt.shadowBlur = 7;
 
-  for (const star of state.stars) {
-    const phase = (state.elapsed / star.lifetimeMs + star.phase) % 1;
+  for (let index = 0; index < state.stars.length; index++) {
+    let star = state.stars[index];
+    if (state.elapsed - star.start >= star.lifetimeMs) {
+      // Start fresh at this frame, without replaying missed lifetimes.
+      star = state.stars[index] = createStar(state, config, false);
+    }
+    const phase = (state.elapsed - star.start) / star.lifetimeMs;
     // At 0 only fade in; at 1 only fade out. The missing stage is instantaneous.
     const progress = phase < riseRatio
       ? phase / riseRatio
       : (1 - phase) / config.fadeRatio;
     const pulse = ((1 - Math.cos(Math.PI * progress)) / 2) ** 3;
-    ctxSt.globalAlpha = 0.14 + 0.86 * pulse;
+    ctxSt.globalAlpha = pulse;
     ctxSt.beginPath();
     ctxSt.arc(star.x, star.y, star.radius * (0.65 + pulse * 0.55), 0, Math.PI * 2);
     ctxSt.fill();
@@ -170,7 +178,7 @@ function drawMeteors(state: StarfieldState, ctx: CanvasRenderingContext2D): void
 }
 
 /**
- * Renders fixed, independently twinkling stars and occasional meteors.
+ * Renders independently renewing, twinkling stars and occasional meteors.
  * The returned teardown cancels animation and removes lifecycle listeners.
  */
 export function initStarfieldCore(
