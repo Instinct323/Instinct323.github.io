@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initRecordControl, readBassIntensity } from '~/app/music/record-control';
+import type { MeteorEffectConfig } from '~/app/background/types';
 
-const music = {
-  prob: 0.5, fftSize: 2048, frequencyHz: { min: 40, max: 200 }, averageMs: 1000, releaseMs: 200,
+const music: MeteorEffectConfig['music'] = {
+  prob: 0.5, fftSize: 2048, frequencyHz: [40, 200], averageMs: 1000, releaseMs: 200,
 };
 
 function mockAudioAnalysis() {
@@ -415,7 +416,7 @@ describe('record progress and native button control', () => {
   it('uses the configured FFT, frequency band, averaging and release times', () => {
     const { spectrum, analyser } = mockAudioAnalysis();
     const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
-    const settings = { prob: 1, fftSize: 1024, frequencyHz: { min: 220, max: 240 }, averageMs: 500, releaseMs: 100 };
+    const settings: typeof music = { prob: 1, fftSize: 1024, frequencyHz: [220, 240], averageMs: 500, releaseMs: 100 };
     initRecordControl();
     button.click();
     Object.assign(audio, { paused: false });

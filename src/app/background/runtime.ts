@@ -20,7 +20,6 @@ interface Meteor {
   endY: number;
   travelMs: number;
   decayMs: number;
-  length: number;
 }
 
 interface StarfieldState {
@@ -61,24 +60,22 @@ function resizeCanvas(state: StarfieldState, context: StarfieldContext): void {
 }
 
 function createStar(state: StarfieldState, config: StarfieldEffectConfig, initial: boolean): Star {
-  const minRadius = 0.65 + (config.starSize.min - 1) * 1.45 / 4;
-  const maxRadius = 0.65 + (config.starSize.max - 1) * 1.45 / 4;
+  const minRadius = 0.65 + (config.starSize[0] - 1) * 1.45 / 4;
+  const maxRadius = 0.65 + (config.starSize[1] - 1) * 1.45 / 4;
   const x = Math.random() * state.width;
   const y = Math.random() * state.height;
   const radius = randomRange(minRadius, maxRadius);
   const phase = initial ? Math.random() : 0;
-  const lifetimeMs = randomRange(config.lifetimeMs.min, config.lifetimeMs.max);
+  const lifetimeMs = randomRange(...config.lifetimeMs);
 
   return { x, y, radius, start: state.elapsed - phase * lifetimeMs, lifetimeMs };
 }
 
-function createStars(state: StarfieldState, config: StarfieldEffectConfig): void {
-  const count = Math.ceil(state.width * state.height / config.starDensity);
-  state.stars = Array.from({ length: count }, () => createStar(state, config, true));
-}
-
-function drawStars(state: StarfieldState, context: StarfieldContext): void {
-  const { ctxSt, config: { starfield: config } } = context;
+function drawStars(
+  state: StarfieldState,
+  ctxSt: CanvasRenderingContext2D,
+  config: StarfieldEffectConfig,
+): void {
   const riseRatio = 1 - config.fadeRatio;
   ctxSt.clearRect(0, 0, state.width, state.height);
   ctxSt.fillStyle = '#ffffff';
@@ -117,50 +114,46 @@ function createMeteor(state: StarfieldState, config: MeteorEffectConfig): Meteor
   const angle = isShower ? 0 : randomRange(0, Math.PI * 2);
   const directionX = isShower ? (radiantDistance === 0 ? 0 : offsetX / radiantDistance) : Math.cos(angle);
   const directionY = isShower ? (radiantDistance === 0 ? 1 : offsetY / radiantDistance) : Math.sin(angle);
-  const speed = randomRange(config.speed.min, config.speed.max);
-  const decayMs = randomRange(config.decayMs.min, config.decayMs.max);
-  // Foreshorten shower trails near the radiant without changing speed or lifetime.
-  const length = Math.min(
-    245,
-    Math.min(state.width * 0.66, state.height * 0.8) * 0.38,
-    isShower ? radiantDistance : Infinity,
-  );
+  const speed = randomRange(...config.speed);
+  const decayMs = randomRange(...config.decayMs);
+  const distance = randomRange(...config.distanceRatio) * Math.min(state.width, state.height);
   return {
     start: state.elapsed,
     x,
     y,
     directionX,
     directionY,
-    endX: x + directionX * config.maxDistance,
-    endY: y + directionY * config.maxDistance,
-    travelMs: config.maxDistance / speed * 1000,
+    endX: x + directionX * distance,
+    endY: y + directionY * distance,
+    travelMs: distance / speed * 1000,
     decayMs,
-    length,
   };
 }
 
 function drawMeteor(elapsed: number, ctxBg: CanvasRenderingContext2D, meteor: Meteor): void {
   const age = elapsed - meteor.start;
   const progress = age / meteor.decayMs;
-  const { directionX, directionY, length } = meteor;
-  const travelProgress = Math.min(1, age / meteor.travelMs);
+  const { directionX, directionY } = meteor;
+  const travelAge = Math.min(age, meteor.travelMs);
+  const travelProgress = meteor.travelMs === 0 ? 1 : travelAge / meteor.travelMs;
   const x = meteor.x + (meteor.endX - meteor.x) * travelProgress;
   const y = meteor.y + (meteor.endY - meteor.y) * travelProgress;
-  const tailX = x - length * directionX;
-  const tailY = y - length * directionY;
+  // Constant speed makes passage time linear along the trail; two stops suffice.
+  // Only live meteors reach this function, so both alphas remain in [0, 1].
+  const headAlpha = 1 - (age - travelAge) / meteor.decayMs;
+  const tailAlpha = 1 - progress;
 
   ctxBg.save();
   ctxBg.shadowColor = '#94ccff';
   ctxBg.shadowBlur = 7;
   ctxBg.globalAlpha = Math.sin(progress * Math.PI);
-  const tail = ctxBg.createLinearGradient(x, y, tailX, tailY);
-  tail.addColorStop(0, '#ffffff');
-  tail.addColorStop(0.22, '#b4ddffcc');
-  tail.addColorStop(1, '#81baff00');
+  const tail = ctxBg.createLinearGradient(x, y, meteor.x, meteor.y);
+  tail.addColorStop(0, `rgba(255, 255, 255, ${headAlpha})`);
+  tail.addColorStop(1, `rgba(129, 186, 255, ${tailAlpha})`);
   ctxBg.fillStyle = tail;
   ctxBg.beginPath();
   ctxBg.moveTo(x + directionY * 1.7, y - directionX * 1.7);
-  ctxBg.lineTo(tailX, tailY);
+  ctxBg.lineTo(meteor.x, meteor.y);
   ctxBg.lineTo(x - directionY * 1.7, y + directionX * 1.7);
   ctxBg.fill();
   ctxBg.fillStyle = '#ffffff';
@@ -210,7 +203,7 @@ export function initStarfieldCore(
       state.elapsed += now - state.previousTime;
     }
     state.previousTime = now;
-    drawStars(state, context);
+    drawStars(state, ctxSt, config.starfield);
 
     const { meteor } = config;
     if (meteor.enabled && state.elapsed >= state.nextMeteorSample) {
@@ -220,7 +213,7 @@ export function initStarfieldCore(
         state.meteors.push(createMeteor(state, meteor));
       }
       // Skip missed samples instead of catching up in a burst after a delayed frame.
-      state.nextMeteorSample = state.elapsed + meteor.sampleIntervalMs;
+      state.nextMeteorSample = state.elapsed + 1000 / meteor.sampleFreqHz;
     }
     drawMeteors(state, ctxBg);
 
@@ -228,8 +221,9 @@ export function initStarfieldCore(
   };
   const handleResize = (): void => {
     resizeCanvas(state, context);
-    createStars(state, config.starfield);
-    drawStars(state, context);
+    const count = Math.ceil(state.width * state.height / config.starfield.starDensity);
+    state.stars = Array.from({ length: count }, () => createStar(state, config.starfield, true));
+    drawStars(state, ctxSt, config.starfield);
     drawMeteors(state, ctxBg);
   };
   const handleVisibilityChange = (): void => {

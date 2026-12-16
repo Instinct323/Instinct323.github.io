@@ -2,22 +2,23 @@ export interface StarfieldEffectConfig {
   enabled: boolean;
   /** CSS pixels squared per star. */
   starDensity: number;
-  starSize: { min: number; max: number };
+  starSize: [number, number];
   /** One independently sampled twinkle cycle per star, in milliseconds. */
-  lifetimeMs: { min: number; max: number };
+  lifetimeMs: [number, number];
   /** Fraction of the cycle spent fading out; the remainder fades in. */
   fadeRatio: number;
 }
 
 export interface MeteorEffectConfig {
   enabled: boolean;
-  sampleIntervalMs: number;
+  /** Meteor probability samples per visible elapsed second, in Hz. */
+  sampleFreqHz: number;
   prob: number;
   /** Continuous spectral-flux response; no threshold or cooldown. */
   music: {
     prob: number;
     fftSize: number;
-    frequencyHz: { min: number; max: number };
+    frequencyHz: [number, number];
     averageMs: number;
     releaseMs: number;
   };
@@ -25,12 +26,12 @@ export interface MeteorEffectConfig {
   radiant: { x: number; y: number };
   /** Fraction of generated meteors moving away from the radiant. */
   showerRatio: number;
-  /** Maximum head travel in CSS pixels; the endpoint is fixed at creation. */
-  maxDistance: number;
+  /** Travel ratio sampled per meteor against the shorter viewport dimension at creation. */
+  distanceRatio: [number, number];
   /** CSS pixels per visible elapsed second, sampled once per meteor. */
-  speed: { min: number; max: number };
+  speed: [number, number];
   /** Brightness envelope and lifetime in visible elapsed milliseconds. */
-  decayMs: { min: number; max: number };
+  decayMs: [number, number];
 }
 
 export interface BackgroundEffectsConfig {

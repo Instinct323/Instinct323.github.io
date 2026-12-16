@@ -45,8 +45,8 @@ export function readBassIntensity(config: MeteorEffectConfig['music']): number |
     analysis.spectrum = {
       bins: new Uint8Array(analyser.frequencyBinCount),
       previous: new Uint8Array(analyser.frequencyBinCount),
-      first: Math.ceil(config.frequencyHz.min / binWidth),
-      last: Math.min(analyser.frequencyBinCount - 1, Math.floor(config.frequencyHz.max / binWidth)),
+      first: Math.ceil(config.frequencyHz[0] / binWidth),
+      last: Math.min(analyser.frequencyBinCount - 1, Math.floor(config.frequencyHz[1] / binWidth)),
       average: 0, averageWeight: 0, intensity: 0, lastRead: now,
     };
     // The first spectrum is a baseline, not an attack from silence.

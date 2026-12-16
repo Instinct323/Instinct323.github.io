@@ -102,26 +102,26 @@
     "starfield": {
       "enabled": true,
       "starDensity": 7200, // CSS px² per star; larger values produce fewer stars.
-      "starSize": {"min": 1.0, "max": 6.0},
-      "lifetimeMs": {"min": 1750, "max": 4800}, // Twinkle cycle in ms, sampled once per star.
+      "starSize": [1.0, 6.0],
+      "lifetimeMs": [1750, 4800], // Twinkle cycle in ms, sampled once per star.
       "fadeRatio": 0.5 // Cycle fraction spent fading out; the remainder fades in.
     },
     "meteor": {
       "enabled": true,
-      "sampleIntervalMs": 20,
-      "prob": 0.02,
+      "sampleFreqHz": 50,
+      "prob": 0.05,
+      "radiant": {"x": 2, "y": -1}, // Viewport-normalized; values outside [0, 1] place it off-screen.
+      "showerRatio": 0.97, // Fraction moving away from the radiant.
+      "distanceRatio": [0.1, 0.3], // Head travel distance relative to the shorter viewport side.
+      "speed": [100, 500], // CSS px/s, sampled once per meteor.
+      "decayMs": [1000, 1500], // Lifetime in ms, sampled once per meteor.
       "music": {
         "prob": 0.5,
         "fftSize": 2048, // FFT window in samples. Larger windows improve frequency resolution but blur timing.
-        "frequencyHz": {"min": 40, "max": 200}, // Frequency band (Hz) monitored for increases in spectral intensity.
+        "frequencyHz": [40, 200], // Frequency band (Hz) monitored for increases in spectral intensity.
         "averageMs": 1000, // Time constant (ms) for the moving average of spectral flux. Lower values adapt faster.
         "releaseMs": 200 // Time constant (ms) for intensity decay after a beat. Higher values prolong the effect.
-      },
-      "radiant": {"x": 0.75, "y": -0.3}, // Viewport-normalized; values outside [0, 1] place it off-screen.
-      "showerRatio": 0.97, // Fraction moving away from the radiant.
-      "maxDistance": 200, // Head travel limit in CSS px; motion stops while decay continues.
-      "speed": {"min": 100, "max": 500}, // CSS px/s, sampled once per meteor.
-      "decayMs": {"min": 1000, "max": 1500} // Lifetime in ms, sampled once per meteor.
+      }
     }
   }
 }

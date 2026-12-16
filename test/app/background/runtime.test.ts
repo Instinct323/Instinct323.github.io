@@ -8,17 +8,17 @@ const config: BackgroundEffectsConfig = {
   starfield: {
     enabled: true,
     starDensity: 7200,
-    starSize: { min: 1, max: 5 },
+    starSize: [1, 5],
     // Keep star renewals out of meteor-specific random sampling assertions.
-    lifetimeMs: { min: 1750000, max: 4800000 },
+    lifetimeMs: [1750000, 4800000],
     fadeRatio: 0.5,
   },
   meteor: {
-    enabled: true, sampleIntervalMs: 1000, prob: 1,
-    music: { prob: 0.5, fftSize: 2048, frequencyHz: { min: 40, max: 200 }, averageMs: 1000, releaseMs: 200 },
+    enabled: true, sampleFreqHz: 1, prob: 1,
+    music: { prob: 0.5, fftSize: 2048, frequencyHz: [40, 200], averageMs: 1000, releaseMs: 200 },
     radiant: { x: 0.5, y: 0.2 }, showerRatio: 1,
-    maxDistance: 2000,
-    speed: { min: 440, max: 440 }, decayMs: { min: 1250, max: 1250 },
+    distanceRatio: [1000 / Math.min(window.innerWidth, window.innerHeight), 1000 / Math.min(window.innerWidth, window.innerHeight)],
+    speed: [440, 440], decayMs: [1250, 1250],
   },
 };
 
@@ -84,7 +84,7 @@ it('shows a short meteor, clears its trail and schedules another one', () => {
   const sky = makeCanvas();
   cleanup = initStarfield(sky.canvas, makeCanvas().canvas, {
     ...config,
-    meteor: { ...config.meteor, sampleIntervalMs: 5000 },
+    meteor: { ...config.meteor, sampleFreqHz: 0.2 },
   });
   vi.spyOn(Math, 'random').mockReturnValue(0.9999);
   frame(0);
@@ -141,7 +141,7 @@ it.each([0, 0.5, 0.9999])('always generates at the configured sampling interval 
   const sky = makeCanvas();
   cleanup = initStarfield(sky.canvas, makeCanvas().canvas, {
     ...config,
-    meteor: { ...config.meteor, sampleIntervalMs: 2000, decayMs: { min: 400, max: 400 } },
+    meteor: { ...config.meteor, sampleFreqHz: 0.5, decayMs: [400, 400] },
   });
   vi.spyOn(Math, 'random').mockReturnValue(sample);
   frame(0);
@@ -230,21 +230,31 @@ it('continues sampling after misses and uses a strict probability threshold', ()
   expect(sky.ctx.createLinearGradient).toHaveBeenCalledTimes(1);
 });
 
-it('takes only one sample on a delayed frame and waits a full interval afterwards', () => {
+it.each([
+  [0.5, 2000], [2, 500], [50, 20],
+])('samples at %s Hz every %s ms without catching up delayed frames', (sampleFreqHz, intervalMs) => {
   const sky = makeCanvas();
+  const readEnergy = vi.spyOn(music, 'readBassIntensity').mockReturnValue(null);
   cleanup = initStarfield(sky.canvas, makeCanvas().canvas, {
     ...config,
-    meteor: { ...config.meteor, prob: 0.33 },
+    meteor: { ...config.meteor, sampleFreqHz, prob: 0 },
   });
-  const random = vi.spyOn(Math, 'random').mockReturnValue(0.9);
   frame(0);
+  frame(1199);
+  expect(readEnergy).not.toHaveBeenCalled();
+  frame(1200);
+  expect(readEnergy).toHaveBeenCalledTimes(1);
+  frame(1200 + intervalMs - 1);
+  expect(readEnergy).toHaveBeenCalledTimes(1);
+  frame(1200 + intervalMs);
+  expect(readEnergy).toHaveBeenCalledTimes(2);
   frame(100000);
-  expect(random).toHaveBeenCalledTimes(1);
-  random.mockReturnValue(0);
-  frame(100999);
-  expect(random).toHaveBeenCalledTimes(1);
-  frame(101000);
-  expect(sky.ctx.createLinearGradient).toHaveBeenCalledTimes(1);
+  expect(readEnergy).toHaveBeenCalledTimes(3);
+  frame(100000 + intervalMs - 1);
+  expect(readEnergy).toHaveBeenCalledTimes(3);
+  frame(100000 + intervalMs);
+  expect(readEnergy).toHaveBeenCalledTimes(4);
+  expect(sky.ctx.createLinearGradient).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -253,7 +263,7 @@ it.each([
   const sky = makeCanvas();
   cleanup = initStarfield(sky.canvas, makeCanvas().canvas, {
     ...config,
-    starfield: { ...config.starfield, lifetimeMs: { min: lifetimeMs, max: lifetimeMs }, fadeRatio },
+    starfield: { ...config.starfield, lifetimeMs: [lifetimeMs, lifetimeMs], fadeRatio },
   });
   vi.spyOn(Math, 'random').mockReturnValue(0.5);
   frame(0);
@@ -295,7 +305,7 @@ it('uses the configured lifetime for meteor motion and trail cleanup', () => {
   const sky = makeCanvas();
   cleanup = initStarfield(sky.canvas, makeCanvas().canvas, {
     ...config,
-    meteor: { ...config.meteor, sampleIntervalMs: 5000, decayMs: { min: 2000, max: 2000 } },
+    meteor: { ...config.meteor, sampleFreqHz: 0.2, decayMs: [2000, 2000] },
   });
   vi.spyOn(Math, 'random').mockReturnValue(0.5).mockReturnValueOnce(0.5).mockReturnValueOnce(0.3);
   frame(0);
@@ -315,38 +325,65 @@ it('uses the configured lifetime for meteor motion and trail cleanup', () => {
   expect(sky.ctx.clearRect).toHaveBeenCalledTimes(1);
 });
 
-it.each([0, 1])('fixes the endpoint at spawn and stops head and trail while decay continues with showerRatio %s', (showerRatio) => {
+it.each([
+  [0, 0], [1, 0], [0, 0.9999], [1, 0.9999],
+])('fixes the sampled endpoint and stops head and trail with showerRatio %s and distance sample %s', (showerRatio, sample) => {
   const sky = makeCanvas();
   cleanup = initStarfield(sky.canvas, makeCanvas().canvas, {
     ...config,
     meteor: {
-      ...config.meteor, showerRatio, sampleIntervalMs: 5000, maxDistance: 100,
-      speed: { min: 200, max: 200 }, decayMs: { min: 2000, max: 2000 },
+      ...config.meteor, showerRatio, sampleFreqHz: 0.2,
+      distanceRatio: [10 / Math.min(window.innerWidth, window.innerHeight), 100 / Math.min(window.innerWidth, window.innerHeight)],
+      speed: [200, 200], decayMs: [2000, 2000],
     },
   });
-  vi.spyOn(Math, 'random').mockReturnValue(0.125)
+  vi.spyOn(Math, 'random').mockReturnValue(sample)
     .mockReturnValueOnce(0.7).mockReturnValueOnce(0.6);
   frame(0);
   frame(1200);
   const [startX, startY, tailX, tailY] = sky.ctx.createLinearGradient.mock.calls[0];
-  const tailLength = Math.hypot(startX - tailX, startY - tailY);
-  const directionX = (startX - tailX) / tailLength;
-  const directionY = (startY - tailY) / tailLength;
-  frame(1450);
-  const [middleX, middleY] = sky.ctx.createLinearGradient.mock.calls.at(-1)!;
-  expect(middleX - startX).toBeCloseTo(50 * directionX);
-  expect(middleY - startY).toBeCloseTo(50 * directionY);
+  expect(tailX).toBe(startX);
+  expect(tailY).toBe(startY);
+  const offsetX = startX - config.meteor.radiant.x * window.innerWidth;
+  const offsetY = startY - config.meteor.radiant.y * window.innerHeight;
+  const radiantDistance = Math.hypot(offsetX, offsetY);
+  const directionX = showerRatio ? offsetX / radiantDistance : Math.cos(sample * Math.PI * 2);
+  const directionY = showerRatio ? offsetY / radiantDistance : Math.sin(sample * Math.PI * 2);
+  expect(sky.ctx.createLinearGradient.mock.calls[0].every(Number.isFinite)).toBe(true);
+  const { min, max } = {
+    min: 10 / Math.min(window.innerWidth, window.innerHeight),
+    max: 100 / Math.min(window.innerWidth, window.innerHeight),
+  };
+  const distance = (min + (max - min) * sample) * Math.min(window.innerWidth, window.innerHeight);
+  frame(1200 + distance / 200 * 500);
+  const [middleX, middleY, middleTailX, middleTailY] = sky.ctx.createLinearGradient.mock.calls.at(-1)!;
+  expect(middleX - startX).toBeCloseTo(distance / 2 * directionX);
+  expect(middleY - startY).toBeCloseTo(distance / 2 * directionY);
+  expect(middleTailX).toBeCloseTo(startX);
+  expect(middleTailY).toBeCloseTo(startY);
 
   vi.stubGlobal('innerWidth', 600);
   vi.stubGlobal('innerHeight', 900);
   window.dispatchEvent(new Event('resize'));
   frame(1700);
   const endpoint = sky.ctx.createLinearGradient.mock.calls.at(-1)!;
-  expect(endpoint[0] - startX).toBeCloseTo(100 * directionX);
-  expect(endpoint[1] - startY).toBeCloseTo(100 * directionY);
+  expect(endpoint[0] - startX).toBeCloseTo(distance * directionX);
+  expect(endpoint[1] - startY).toBeCloseTo(distance * directionY);
+  expect(endpoint[2]).toBeCloseTo(startX);
+  expect(endpoint[3]).toBeCloseTo(startY);
+  const endpointGradient = sky.ctx.createLinearGradient.mock.results.at(-1)!.value;
+  expect(endpointGradient.addColorStop.mock.calls).toEqual([
+    [0, `rgba(255, 255, 255, ${1 - (500 - distance / 200 * 1000) / 2000})`],
+    [1, 'rgba(129, 186, 255, 0.75)'],
+  ]);
   expect(sky.ctx.globalAlpha).toBeCloseTo(Math.sin(Math.PI / 4));
   frame(2200);
   expect(sky.ctx.createLinearGradient.mock.calls.at(-1)).toEqual(endpoint);
+  const stoppedGradient = sky.ctx.createLinearGradient.mock.results.at(-1)!.value;
+  expect(stoppedGradient.addColorStop.mock.calls).toEqual([
+    [0, `rgba(255, 255, 255, ${1 - (1000 - distance / 200 * 1000) / 2000})`],
+    [1, 'rgba(129, 186, 255, 0.5)'],
+  ]);
   expect(sky.ctx.arc.mock.calls.at(-1)!.slice(0, 2)).toEqual(endpoint.slice(0, 2));
   expect(sky.ctx.globalAlpha).toBeCloseTo(1);
   frame(2950);
@@ -360,13 +397,104 @@ it.each([0, 1])('fixes the endpoint at spawn and stops head and trail while deca
   expect(sky.ctx.clearRect).toHaveBeenCalledTimes(1);
 });
 
+it.each([
+  [1440, 900, 0.1, 0.3, 0],
+  [1440, 900, 0.1, 0.3, 0.5],
+  [1440, 900, 0.1, 0.3, 0.9999],
+  [390, 844, 0.1, 0.3, 0.5],
+  [844, 390, 0.1, 0.3, 0.5],
+  [600, 600, 0.1, 0.1, 0.5],
+  [600, 600, 0.1, 1.5, 0.5],
+])('scales travel to the shorter side of %s × %s within [%s, %s] at sample %s', (width, height, min, max, sample) => {
+  vi.stubGlobal('innerWidth', width);
+  vi.stubGlobal('innerHeight', height);
+  vi.stubGlobal('devicePixelRatio', 2);
+  const sky = makeCanvas();
+  cleanup = initStarfield(sky.canvas, makeCanvas().canvas, {
+    ...config,
+    meteor: {
+      ...config.meteor, sampleFreqHz: 0.2, distanceRatio: [min, max],
+      speed: [10000, 10000], decayMs: [2000, 2000],
+    },
+  });
+  vi.spyOn(Math, 'random').mockReturnValue(sample);
+  frame(0);
+  frame(1200);
+  frame(1700);
+  const [headX, headY, startX, startY] = sky.ctx.createLinearGradient.mock.calls.at(-1)!;
+  expect(Math.hypot(headX - startX, headY - startY))
+    .toBeCloseTo(Math.min(width, height) * (min + (max - min) * sample));
+});
+
+it('samples distance independently for each meteor without changing existing endpoints', () => {
+  vi.stubGlobal('innerWidth', 1000);
+  vi.stubGlobal('innerHeight', 800);
+  const sky = makeCanvas();
+  cleanup = initStarfield(sky.canvas, makeCanvas().canvas, {
+    ...config,
+    meteor: {
+      ...config.meteor, distanceRatio: [0.1, 0.3],
+      speed: [10000, 10000], decayMs: [3000, 3000],
+    },
+  });
+  const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+  frame(0);
+  frame(1200);
+  frame(1500);
+  const originalEndpoint = sky.ctx.createLinearGradient.mock.calls.at(-1)!;
+  expect(Math.hypot(originalEndpoint[0] - originalEndpoint[2], originalEndpoint[1] - originalEndpoint[3]))
+    .toBeCloseTo(80);
+
+  random.mockReturnValue(0.75);
+  frame(2200);
+  sky.ctx.createLinearGradient.mockClear();
+  frame(2500);
+  const [existing, created] = sky.ctx.createLinearGradient.mock.calls;
+  expect(existing).toEqual(originalEndpoint);
+  expect(Math.hypot(created[0] - created[2], created[1] - created[3])).toBeCloseTo(200);
+  expect(sky.ctx.createLinearGradient).toHaveBeenCalledTimes(2);
+});
+
+it('uses resized dimensions for new meteors without changing existing endpoints', () => {
+  vi.stubGlobal('innerWidth', 1000);
+  vi.stubGlobal('innerHeight', 800);
+  const sky = makeCanvas();
+  cleanup = initStarfield(sky.canvas, makeCanvas().canvas, {
+    ...config,
+    meteor: {
+      ...config.meteor, distanceRatio: [0.1, 0.3],
+      speed: [10000, 10000], decayMs: [3000, 3000],
+    },
+  });
+  vi.spyOn(Math, 'random').mockReturnValue(0.5);
+  frame(0);
+  frame(1200);
+  frame(1500);
+  const originalEndpoint = sky.ctx.createLinearGradient.mock.calls.at(-1)!;
+  expect(Math.hypot(originalEndpoint[0] - originalEndpoint[2], originalEndpoint[1] - originalEndpoint[3]))
+    .toBeCloseTo(160);
+
+  vi.stubGlobal('innerWidth', 400);
+  vi.stubGlobal('innerHeight', 900);
+  window.dispatchEvent(new Event('resize'));
+  expect(sky.ctx.createLinearGradient.mock.calls.at(-1)).toEqual(originalEndpoint);
+  frame(2200);
+  sky.ctx.createLinearGradient.mockClear();
+  frame(2300);
+  const [existing, created] = sky.ctx.createLinearGradient.mock.calls;
+  expect(existing).toEqual(originalEndpoint);
+  expect(Math.hypot(created[0] - created[2], created[1] - created[3])).toBeCloseTo(80);
+  expect(sky.ctx.createLinearGradient).toHaveBeenCalledTimes(2);
+});
+
 it('allows a meteor to decay before reaching its fixed endpoint', () => {
   const sky = makeCanvas();
   cleanup = initStarfield(sky.canvas, makeCanvas().canvas, {
     ...config,
     meteor: {
-      ...config.meteor, sampleIntervalMs: 5000, maxDistance: 1000,
-      speed: { min: 200, max: 200 }, decayMs: { min: 1000, max: 1000 },
+      ...config.meteor, sampleFreqHz: 0.2,
+      distanceRatio: [500 / Math.min(window.innerWidth, window.innerHeight), 500 / Math.min(window.innerWidth, window.innerHeight)],
+      speed: [200, 200], decayMs: [1000, 1000],
     },
   });
   vi.spyOn(Math, 'random').mockReturnValue(0.5);
@@ -390,8 +518,9 @@ it.each([
   cleanup = initStarfield(sky.canvas, makeCanvas().canvas, {
     ...config,
     meteor: {
-      ...config.meteor, sampleIntervalMs: 5000,
-      speed: { min: speed, max: speed }, decayMs: { min: decayMs, max: decayMs },
+      ...config.meteor, sampleFreqHz: 0.2,
+      distanceRatio: [1500 / Math.min(window.innerWidth, window.innerHeight), 1500 / Math.min(window.innerWidth, window.innerHeight)],
+      speed: [speed, speed], decayMs: [decayMs, decayMs],
     },
   });
   vi.spyOn(Math, 'random').mockReturnValue(0.5);
@@ -401,8 +530,16 @@ it.each([
   expect(sky.ctx.globalAlpha).toBe(0);
   for (const progress of [0.25, 0.5, 0.75, 0.999]) {
     frame(1200 + decayMs * progress);
-    const [headX, headY] = sky.ctx.createLinearGradient.mock.calls.at(-1)!;
-    expect(Math.hypot(headX - startX, headY - startY)).toBeCloseTo(speed * decayMs * progress / 1000);
+    const [headX, headY, tailX, tailY] = sky.ctx.createLinearGradient.mock.calls.at(-1)!;
+    const traveled = speed * decayMs * progress / 1000;
+    expect(Math.hypot(headX - startX, headY - startY)).toBeCloseTo(traveled);
+    expect(tailX).toBe(startX);
+    expect(tailY).toBe(startY);
+    const gradient = sky.ctx.createLinearGradient.mock.results.at(-1)!.value;
+    expect(gradient.addColorStop.mock.calls).toEqual([
+      [0, 'rgba(255, 255, 255, 1)'],
+      [1, `rgba(129, 186, 255, ${1 - progress})`],
+    ]);
     expect(sky.ctx.globalAlpha).toBeCloseTo(Math.sin(progress * Math.PI));
   }
   sky.ctx.createLinearGradient.mockClear();
@@ -417,17 +554,17 @@ it('samples speed and decay independently once for each meteor and expires out o
   cleanup = initStarfield(sky.canvas, makeCanvas().canvas, {
     ...config,
     meteor: {
-      ...config.meteor, sampleIntervalMs: 500,
-      speed: { min: 200, max: 600 }, decayMs: { min: 400, max: 2000 },
+      ...config.meteor, sampleFreqHz: 2,
+      speed: [200, 600], decayMs: [400, 2000],
     },
   });
   const random = vi.spyOn(Math, 'random').mockReturnValue(0.5)
     .mockReturnValueOnce(0.5).mockReturnValueOnce(0.4).mockReturnValueOnce(0.5)
-    .mockReturnValueOnce(0).mockReturnValueOnce(0.75);
+    .mockReturnValueOnce(0).mockReturnValueOnce(0.75).mockReturnValueOnce(0.5);
   frame(0);
   frame(1200); // speed 200; decay 1600
   random.mockReturnValueOnce(0.5).mockReturnValueOnce(0.4).mockReturnValueOnce(0.5)
-    .mockReturnValueOnce(0.75).mockReturnValueOnce(0); // speed 500; decay 400
+    .mockReturnValueOnce(0.75).mockReturnValueOnce(0).mockReturnValueOnce(0.5); // speed 500; decay 400
   frame(1700);
   const startY = window.innerHeight * 0.4;
   sky.ctx.arc.mockClear();
@@ -435,12 +572,12 @@ it('samples speed and decay independently once for each meteor and expires out o
   expect(sky.ctx.arc.mock.calls.map(args => args[1] - startY)).toEqual([
     expect.closeTo(140), expect.closeTo(100),
   ]);
-  expect(random).toHaveBeenCalledTimes(10);
+  expect(random).toHaveBeenCalledTimes(12);
   sky.ctx.arc.mockClear();
   frame(2100);
   expect(sky.ctx.arc).toHaveBeenCalledTimes(1);
   expect(sky.ctx.arc.mock.calls[0][1] - startY).toBeCloseTo(180);
-  expect(random).toHaveBeenCalledTimes(10);
+  expect(random).toHaveBeenCalledTimes(12);
 });
 
 it.each([
@@ -512,8 +649,9 @@ it.each([0.8499, 0.85])('uses a strict showerRatio threshold with sample %s', (s
   cleanup = initStarfield(sky.canvas, makeCanvas().canvas, {
     ...config, meteor: { ...config.meteor, showerRatio: 0.85 },
   });
-  vi.spyOn(Math, 'random').mockReturnValue(0)
-    .mockReturnValueOnce(0.5).mockReturnValueOnce(0.5).mockReturnValueOnce(sample);
+  vi.spyOn(Math, 'random').mockReturnValue(0.5)
+    .mockReturnValueOnce(0.5).mockReturnValueOnce(0.5).mockReturnValueOnce(sample)
+    .mockReturnValueOnce(0);
   frame(0);
   frame(1200);
   const [startX, startY] = sky.ctx.createLinearGradient.mock.calls[0];
@@ -523,18 +661,20 @@ it.each([0.8499, 0.85])('uses a strict showerRatio threshold with sample %s', (s
   expect(headY - startY).toBeCloseTo(sample < 0.85 ? 220 : 0);
 });
 
-it.each([0, 0.01, 0.1, 0.7])('shortens shower tails near the radiant at offset %s without slowing motion', (offset) => {
+it.each([0, 0.01, 0.1, 0.7])('anchors shower trails at their origin near the radiant at offset %s without slowing motion', (offset) => {
   const sky = makeCanvas();
   cleanup = initStarfield(sky.canvas, makeCanvas().canvas, config);
   vi.spyOn(Math, 'random').mockReturnValue(0.5)
     .mockReturnValueOnce(0.5).mockReturnValueOnce(0.2 + offset);
   frame(0);
   frame(1200);
-  const [startX, startY, tailX, tailY] = sky.ctx.createLinearGradient.mock.calls[0];
-  const baseLength = Math.min(245, Math.min(window.innerWidth * 0.66, window.innerHeight * 0.8) * 0.38);
-  expect(Math.hypot(startX - tailX, startY - tailY)).toBeCloseTo(Math.min(baseLength, window.innerHeight * offset));
+  const [startX, startY, initialTailX, initialTailY] = sky.ctx.createLinearGradient.mock.calls[0];
+  expect(initialTailX).toBe(startX);
+  expect(initialTailY).toBe(startY);
   frame(1700);
-  const [headX, headY] = sky.ctx.createLinearGradient.mock.calls.at(-1)!;
+  const [headX, headY, tailX, tailY] = sky.ctx.createLinearGradient.mock.calls.at(-1)!;
+  expect(tailX).toBe(startX);
+  expect(tailY).toBe(startY);
   expect([headX, headY, tailX, tailY].every(Number.isFinite)).toBe(true);
   expect(Math.hypot(headX - startX, headY - startY)).toBeCloseTo(220);
 });
@@ -618,7 +758,7 @@ it.each([
     ...config,
     starfield: {
       ...config.starfield, starDensity: window.innerWidth * window.innerHeight,
-      lifetimeMs: { min: 1000, max: 1000 }, fadeRatio,
+      lifetimeMs: [1000, 1000], fadeRatio,
     },
     meteor: { ...config.meteor, enabled: false },
   });
@@ -645,7 +785,7 @@ it('renews only expired stars with fresh positions, sizes and lifetimes', () => 
     ...config,
     starfield: {
       ...config.starfield, starDensity: window.innerWidth * window.innerHeight / 2,
-      lifetimeMs: { min: 1000, max: 3000 },
+      lifetimeMs: [1000, 3000],
     },
     meteor: { ...config.meteor, enabled: false },
   });
@@ -681,7 +821,7 @@ it('fades through transparency on renewal and skips missed lifetimes after a del
     ...config,
     starfield: {
       ...config.starfield, starDensity: window.innerWidth * window.innerHeight,
-      lifetimeMs: { min: 1000, max: 1000 },
+      lifetimeMs: [1000, 1000],
     },
     meteor: { ...config.meteor, enabled: false },
   });
@@ -714,7 +854,7 @@ it('excludes hidden time from star renewal and starts resized stars at the curre
     ...config,
     starfield: {
       ...config.starfield, starDensity: window.innerWidth * window.innerHeight,
-      lifetimeMs: { min: 1000, max: 1000 },
+      lifetimeMs: [1000, 1000],
     },
     meteor: { ...config.meteor, enabled: false },
   });
@@ -749,7 +889,7 @@ it('pauses active meteor motion, lifetime and star phase while hidden', () => {
   const sky = makeCanvas();
   const stars = makeCanvas();
   cleanup = initStarfield(sky.canvas, stars.canvas, {
-    ...config, meteor: { ...config.meteor, sampleIntervalMs: 5000 },
+    ...config, meteor: { ...config.meteor, sampleFreqHz: 0.2 },
   });
   frame(0);
   frame(1200);

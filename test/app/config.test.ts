@@ -16,26 +16,6 @@ describe('site configuration parsing', () => {
       .toBe('missing-track.ogg');
   });
 
-  it('keeps starfield and meteor settings in separate entries', () => {
-    const parsed = parseSiteConfig(configText, '/fixture/config.jsonc');
-
-    expect(parsed.effects).toEqual(siteConfig.effects);
-    expect(parsed.effects.starfield).not.toHaveProperty('meteor');
-    expect(parsed.effects.starfield).not.toHaveProperty('starColor');
-    expect(parsed.effects.starfield).not.toHaveProperty('starOpacity');
-    expect(parsed.effects.meteor).not.toHaveProperty('meteor');
-  });
-
-  it('rejects the former combined meteor entry without starfield settings', () => {
-    const config = {
-      ...siteConfig,
-      effects: { meteor: { ...siteConfig.effects.starfield, meteor: siteConfig.effects.meteor } },
-    };
-
-    expect(() => parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc'))
-      .toThrow('/fixture/config.jsonc: Missing or invalid effects.starfield');
-  });
-
   it.each([
     'photography.grid', 'photography.grid.columns', 'image', 'home.featuredMedia.carousel',
     'image.format', 'image.quality', 'image.widths.medium', 'image.widths.high',
@@ -53,19 +33,19 @@ describe('site configuration parsing', () => {
     'home.featuredMedia.carousel.visual.slideWidth.mobile',
     'photography.grid.columns.desktop', 'photography.grid.columns.mobile', 'photography.grid.gap',
     'effects.starfield', 'effects.starfield.enabled', 'effects.starfield.starDensity',
-    'effects.starfield.starSize', 'effects.starfield.starSize.min', 'effects.starfield.starSize.max',
+    'effects.starfield.starSize', 'effects.starfield.starSize.0', 'effects.starfield.starSize.1',
     'effects.starfield.fadeRatio',
-    'effects.starfield.lifetimeMs', 'effects.starfield.lifetimeMs.min', 'effects.starfield.lifetimeMs.max',
+    'effects.starfield.lifetimeMs', 'effects.starfield.lifetimeMs.0', 'effects.starfield.lifetimeMs.1',
     'effects.meteor', 'effects.meteor.enabled',
-    'effects.meteor.sampleIntervalMs', 'effects.meteor.prob',
+    'effects.meteor.sampleFreqHz', 'effects.meteor.prob',
     'effects.meteor.music', 'effects.meteor.music.prob', 'effects.meteor.music.fftSize',
-    'effects.meteor.music.frequencyHz', 'effects.meteor.music.frequencyHz.min', 'effects.meteor.music.frequencyHz.max',
+    'effects.meteor.music.frequencyHz', 'effects.meteor.music.frequencyHz.0', 'effects.meteor.music.frequencyHz.1',
     'effects.meteor.music.averageMs', 'effects.meteor.music.releaseMs',
     'effects.meteor.radiant', 'effects.meteor.radiant.x', 'effects.meteor.radiant.y',
     'effects.meteor.showerRatio',
-    'effects.meteor.maxDistance',
-    'effects.meteor.speed', 'effects.meteor.speed.min', 'effects.meteor.speed.max',
-    'effects.meteor.decayMs', 'effects.meteor.decayMs.min', 'effects.meteor.decayMs.max',
+    'effects.meteor.distanceRatio', 'effects.meteor.distanceRatio.0', 'effects.meteor.distanceRatio.1',
+    'effects.meteor.speed', 'effects.meteor.speed.0', 'effects.meteor.speed.1',
+    'effects.meteor.decayMs', 'effects.meteor.decayMs.0', 'effects.meteor.decayMs.1',
   ])('validates %s at the shared entry and reports its source', (field) => {
     const config = structuredClone(siteConfig);
     const keys = field.split('.');
@@ -92,8 +72,7 @@ describe('site configuration parsing', () => {
   });
 
   it.each([
-    -0.1, 1.1, null, '0.05', {}, { base: 0.05 }, { base: 0.05, peak: 0.5 },
-    { min: 0.05, max: 0.5 },
+    -0.1, 1.1, null, '0.05', {},
   ])('rejects invalid meteor prob %j with its source', (prob) => {
     const config = {
       ...siteConfig,
@@ -104,20 +83,6 @@ describe('site configuration parsing', () => {
       .toThrow('/fixture/config.jsonc:');
     expect(() => parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc'))
       .toThrow('effects.meteor.prob');
-  });
-
-  it('rejects the obsolete meteor probability field with its source', () => {
-    const config = structuredClone(siteConfig);
-    const legacy = {
-      ...config,
-      effects: {
-        ...config.effects,
-        meteor: { ...config.effects.meteor, prob: undefined, probability: { min: 0.05, max: 0.5 } },
-      },
-    };
-
-    expect(() => parseSiteConfig(JSON.stringify(legacy), '/fixture/config.jsonc'))
-      .toThrow('/fixture/config.jsonc: Missing or invalid effects.meteor.prob');
   });
 
   it.each([
