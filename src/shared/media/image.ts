@@ -1,4 +1,4 @@
-import { readFile, stat } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import sharp from 'sharp';
 import type { ImageMetadata } from 'astro';
@@ -55,8 +55,7 @@ export async function generateImagePreview(path: string, width: number): Promise
     return cached.preview;
   }
 
-  const preview = readFile(sourcePath)
-    .then(source => sharp(source).rotate().resize({ width }).webp({ quality: 40 }).toBuffer())
+  const preview = sharp(sourcePath).rotate().resize({ width }).webp({ quality: 40 }).toBuffer()
     .then(buffer => `data:image/webp;base64,${buffer.toString('base64')}`)
     .catch(error => {
       if (imagePreviewCache.get(key)?.preview === preview) imagePreviewCache.delete(key);
@@ -125,15 +124,10 @@ export function parseMediaPath(path: string): ParsedMediaPath | null {
   };
 }
 
-function resolveContentImageAlt(path: string, alt?: string): string {
+function resolveContentImageAlt(normalizedPath: string, alt?: string): string {
   const normalizedAlt = typeof alt === 'string' ? alt.trim() : '';
   if (normalizedAlt) {
     return normalizedAlt;
-  }
-
-  const normalizedPath = normalizeContentImagePath(path);
-  if (!normalizedPath) {
-    return 'Image';
   }
 
   if (normalizedPath.startsWith(PHOTOGRAPHY_MODULE_KEY_PREFIX)) {
@@ -158,7 +152,8 @@ function computeResponsiveWidths(source: ImageMetadata, options: ContentImageOpt
   const explicitWidths = sanitizePositiveWidths(options.widths);
 
   if (explicitWidths.length > 0) {
-    return capWidthsBySourceWidth(explicitWidths, source.width);
+    const bounded = explicitWidths.filter(width => width <= source.width);
+    return bounded.length ? bounded : [source.width];
   }
 
   const maxLongEdge = assertPositiveScale(options.maxLongEdge, 'maxLongEdge');
@@ -211,10 +206,4 @@ export function loadContentImageResolved(path: string, options: ContentImageOpti
     aspectRatio: source.width / source.height,
     responsive: createContentImageResponsive(source, options),
   };
-}
-
-/** Caps explicit widths to the source image width. Falls back to the full source width when every explicit width is larger, so the responsive set is never empty. */
-function capWidthsBySourceWidth(widths: number[], sourceWidth: number): number[] {
-  const bounded = widths.filter((width) => width <= sourceWidth);
-  return bounded.length > 0 ? bounded : [sourceWidth];
 }

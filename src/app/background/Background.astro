@@ -8,7 +8,7 @@ const {
   backgroundMobilePreview,
   backgroundDesktopPreview,
 } = await loadLayoutBackgrounds(siteConfig.image);
-const starfieldConfig = siteConfig.effects;
+const { starfield, startrail, meteor } = siteConfig.effects;
 ---
 
 <div
@@ -29,7 +29,7 @@ const starfieldConfig = siteConfig.effects;
 <canvas
   class="site-stars"
   data-testid="site-stars"
-  data-starfield={JSON.stringify(starfieldConfig)}
+  data-starfield={JSON.stringify({ starfield, startrail, meteor })}
   aria-hidden="true"
 ></canvas>
 <canvas class="site-stars-background" aria-hidden="true"></canvas>

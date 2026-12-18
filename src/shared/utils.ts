@@ -1,3 +1,18 @@
+export const starRadius = (size: number) => 0.65 + (size - 1) * 1.45 / 4;
+
+export function starPulse(phase: number, fadeRatio: number): number {
+  const riseRatio = 1 - fadeRatio;
+  const progress = phase < riseRatio ? phase / riseRatio : (1 - phase) / fadeRatio;
+  return ((1 - Math.cos(Math.PI * progress)) / 2) ** 3;
+}
+
+export function drawStarPoint(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, pulse: number) {
+  ctx.globalAlpha = pulse;
+  ctx.beginPath();
+  ctx.arc(x, y, radius * (0.65 + pulse * 0.55), 0, Math.PI * 2);
+  ctx.fill();
+}
+
 /** Clamps a number to the inclusive `[min, max]` range. */
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);

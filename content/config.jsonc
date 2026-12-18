@@ -97,14 +97,38 @@
       "gap": "1rem"
     }
   },
-  // Owned by visual system maintainers; consumed by Layout background effects.
+  // Owned by visual system maintainers; consumed by Layout background effects and blog stardust.
   "effects": {
     "starfield": {
       "enabled": true,
-      "starDensity": 7200, // CSS px² per star; larger values produce fewer stars.
-      "starSize": [1.0, 6.0],
+      "starDensity": 5000, // CSS px² per star; larger values produce fewer stars.
+      "starSize": [1, 6],
       "lifetimeMs": [1750, 4800], // Twinkle cycle in ms, sampled once per star.
       "fadeRatio": 0.5 // Cycle fraction spent fading out; the remainder fades in.
+    },
+    "startrail": {
+      "enabled": true, // Fade the page content and rotate the visible stars during navigation.
+      "durationMs": 400, // Star rotation only; the full transition takes 1.5 times this duration.
+      "angleDeg": 18 // Starfield rotation per navigation, in degrees (0, 90].
+    },
+    "stardust": {
+      "enabled": true,
+      "stars": {
+        "density": 1667, // CSS px² per star; larger values produce fewer stars.
+        "size": [1, 10], // Star size range in CSS pixels.
+        "brightProb": 0.2, // Excludes primary stars. The remaining stars are ordinary.
+        "primaryProb": 0.1 // Both probabilities must sum to at most 1.
+      },
+      "motion": {
+        "durationMs": 600, // Blog card dissolve duration in ms.
+        "distancePx": [1, 18], // Per-star travel distance in CSS pixels.
+        "diffuseRatio": 0.2 // Fraction spent in the middle diffusion phase, within [0, 1).
+      },
+      "glow": {
+        "haloRadiusPx": [7, 20], // Maximum halo radii for bright and primary stars, in CSS pixels.
+        "shadowBlur": 7, // Base canvas shadow blur; must be nonnegative.
+        "rayLengthPx": 15 // Positive one-sided cross-ray length for every primary star, in CSS pixels.
+      }
     },
     "meteor": {
       "enabled": true,

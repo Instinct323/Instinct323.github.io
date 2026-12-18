@@ -9,6 +9,12 @@ export interface StarfieldEffectConfig {
   fadeRatio: number;
 }
 
+export interface StarTrailEffectConfig {
+  enabled: boolean;
+  durationMs: number;
+  angleDeg: number;
+}
+
 export interface MeteorEffectConfig {
   enabled: boolean;
   /** Meteor probability samples per visible elapsed second, in Hz. */
@@ -36,5 +42,6 @@ export interface MeteorEffectConfig {
 
 export interface BackgroundEffectsConfig {
   starfield: StarfieldEffectConfig;
+  startrail: StarTrailEffectConfig;
   meteor: MeteorEffectConfig;
 }

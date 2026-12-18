@@ -5,7 +5,50 @@ import {
   assertString,
   assertPositiveInteger,
   assertObject,
+  resolvePositiveRange,
+  resolveRatio,
 } from '~/shared/validation';
+
+describe('resolvePositiveRange', () => {
+  it.each([[0.1, 2], [1, 1]])('accepts positive ordered bounds %s / %s', (min, max) => {
+    expect(resolvePositiveRange([min, max], 'range')).toEqual([min, max]);
+  });
+
+  it.each([
+    undefined, null, 1, {}, [], [1], [1, 2, 3],
+  ].map((value) => [value]))('rejects invalid tuple shape %j', (value) => {
+    expect(() => resolvePositiveRange(value, 'range')).toThrow('Invalid range (must be a [min, max] tuple)');
+  });
+
+  it.each([
+    [0, 1], [-1, 1], [2, 1],
+  ])('rejects non-positive or reversed bounds %s / %s', (min, max) => {
+    expect(() => resolvePositiveRange([min, max], 'range'))
+      .toThrow('Invalid range range (0 < min <= max required)');
+  });
+
+  it.each([
+    [['1', 2], 0], [[NaN, 2], 0], [[-Infinity, 2], 0],
+    [[1, '2'], 1], [[1, NaN], 1], [[1, Infinity], 1],
+  ])('rejects invalid endpoints %j at index %s', (value, index) => {
+    expect(() => resolvePositiveRange(value, 'range'))
+      .toThrow(`Missing or invalid range.${index} (must be a number)`);
+  });
+});
+
+describe('resolveRatio', () => {
+  it.each([0, 0.5, 1])('accepts ratio %s within inclusive bounds', (value) => {
+    expect(resolveRatio(value, 'ratio')).toBe(value);
+  });
+
+  it.each([-0.1, 1.1])('rejects out-of-bounds ratio %s', (value) => {
+    expect(() => resolveRatio(value, 'ratio')).toThrow('Invalid ratio (must be within [0, 1])');
+  });
+
+  it.each([undefined, null, '0.5', NaN, -Infinity, Infinity])('rejects invalid ratio %j', (value) => {
+    expect(() => resolveRatio(value, 'ratio')).toThrow('Missing or invalid ratio (must be a number)');
+  });
+});
 
 describe('assertFiniteNumber', () => {
   it('passes with a valid finite number', () => {

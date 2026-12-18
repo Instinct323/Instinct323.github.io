@@ -54,39 +54,35 @@ export interface HomePageConfig {
 /**
  * Validates and normalizes the carousel visual configuration.
  */
-export function resolveFeaturedCarouselVisual(visual: unknown): HomePageCarouselVisualConfig {
-  const source = assertObject<Partial<HomePageCarouselVisualConfig>>(visual, 'carousel visual');
+export function resolveFeaturedCarouselVisual(visual: unknown, path = 'carousel visual'): HomePageCarouselVisualConfig {
+  const source = assertObject<Partial<HomePageCarouselVisualConfig>>(visual, path);
 
   const slideWidth = source.slideWidth;
   if (!slideWidth || typeof slideWidth !== 'object') {
-    throw new Error('Missing carousel visual.slideWidth configuration');
+    throw new Error(`Missing ${path}.slideWidth configuration`);
   }
 
-  const swRaw = slideWidth as Partial<HomePageCarouselVisualConfig['slideWidth']>;
   const sw: HomePageCarouselVisualConfig['slideWidth'] = {
-    desktop: assertString(swRaw.desktop, 'carousel visual.slideWidth.desktop'),
-    tablet: assertString(swRaw.tablet, 'carousel visual.slideWidth.tablet'),
-    mobile: assertString(swRaw.mobile, 'carousel visual.slideWidth.mobile'),
+    desktop: assertString(slideWidth.desktop, `${path}.slideWidth.desktop`),
+    tablet: assertString(slideWidth.tablet, `${path}.slideWidth.tablet`),
+    mobile: assertString(slideWidth.mobile, `${path}.slideWidth.mobile`),
   };
   for (const [key, value] of Object.entries(sw)) {
     const percentage = Number(value.slice(0, -1));
     if (!/^\d+(?:\.\d+)?%$/.test(value) || !Number.isFinite(percentage) || percentage <= 0 || percentage > 100) {
-      throw new Error(`Invalid carousel visual.slideWidth.${key}: expected a percentage in (0, 100]`);
+      throw new Error(`Invalid ${path}.slideWidth.${key}: expected a percentage in (0, 100]`);
     }
   }
 
-  const spaceBetween = assertFiniteNumber(source.spaceBetween, 'carousel visual.spaceBetween');
+  const spaceBetween = assertFiniteNumber(source.spaceBetween, `${path}.spaceBetween`);
   if (spaceBetween < 0) {
-    throw new Error('Missing or invalid carousel visual.spaceBetween (must be a non-negative number)');
+    throw new Error(`Missing or invalid ${path}.spaceBetween (must be a non-negative number)`);
   }
-
-  const inactiveOpacityRaw = assertFiniteNumber(source.inactiveOpacity, 'carousel visual.inactiveOpacity');
-  const inactiveOpacity = clamp(inactiveOpacityRaw, 0, 1);
 
   return {
     spaceBetween,
     slideWidth: sw,
-    inactiveOpacity,
+    inactiveOpacity: clamp(assertFiniteNumber(source.inactiveOpacity, `${path}.inactiveOpacity`), 0, 1),
   };
 }
 
@@ -99,13 +95,7 @@ export function resolveFeaturedMediaConfig(
   }
   const items = source.items.map((item, index) => assertString(item, `home.featuredMedia.items[${index}]`));
   const carousel = assertObject<HomePageFeaturedMediaConfig['carousel']>(source.carousel, 'home.featuredMedia.carousel');
-  let visual;
-  try {
-    visual = resolveFeaturedCarouselVisual(carousel.visual);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    throw new Error(message.replaceAll('carousel visual', 'home.featuredMedia.carousel.visual'));
-  }
+  const visual = resolveFeaturedCarouselVisual(carousel.visual, 'home.featuredMedia.carousel.visual');
 
   return {
     items,

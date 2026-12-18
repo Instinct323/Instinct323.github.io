@@ -31,27 +31,7 @@ interface SwiperRoot extends HTMLElement {
 
 /** Lazily creates and caches the reduced-motion media query so every carousel shares one instance. */
 function getReducedMotionQuery(): MediaQueryList {
-  if (!reducedMotionQuery) {
-    reducedMotionQuery = window.matchMedia(REDUCED_MOTION_QUERY);
-  }
-
-  return reducedMotionQuery;
-}
-
-/** Checks whether the user has requested reduced motion via OS accessibility settings. */
-function prefersReducedMotion(): boolean {
-  return getReducedMotionQuery().matches;
-}
-
-function hideSwipeHint(root: HTMLElement): void {
-  if (root.querySelector('.swiper-swipe-hint')) {
-    root.classList.add('swiper--interacted');
-  }
-}
-
-function getCounterPadLength(root: HTMLElement): number {
-  const raw = root.getAttribute('data-counter-pad-length');
-  return assertPositiveInteger(parseNumericAttr(raw, 2), 'data-counter-pad-length');
+  return reducedMotionQuery ??= window.matchMedia(REDUCED_MOTION_QUERY);
 }
 
 function updateCounter(swiper: SwiperInstance, counterPadLength: number): void {
@@ -86,12 +66,6 @@ function getCarouselRoots(): SwiperRoot[] {
   return Array.from(document.querySelectorAll(ROOT_SELECTOR)).filter(
     (root): root is SwiperRoot => root instanceof HTMLElement
   );
-}
-
-function getSpaceBetween(root: HTMLElement): number {
-  const raw = root.getAttribute('data-space-between');
-  const parsed = parseNumericAttr(raw, 0, { float: true });
-  return parsed >= 0 ? parsed : 0;
 }
 
 /** Effects install DOM state during init; rebuild rather than mutating params alone. */
@@ -134,9 +108,14 @@ function createSwiperConfig(root: SwiperRoot): SwiperOptions {
   const prevEl = root.querySelector<HTMLElement>('.nav-arrow--prev');
   const nextEl = root.querySelector<HTMLElement>('.nav-arrow--next');
   const paginationEl = root.querySelector<HTMLElement>('.swiper-pagination');
-  const useReducedMotion = prefersReducedMotion();
-  const spaceBetween = getSpaceBetween(root);
-  const counterPadLength = getCounterPadLength(root);
+  const useReducedMotion = getReducedMotionQuery().matches;
+  const spaceBetween = parseNumericAttr(root.getAttribute('data-space-between'), 0, { float: true });
+  const counterPadLength = assertPositiveInteger(
+    parseNumericAttr(root.getAttribute('data-counter-pad-length'), 2), 'data-counter-pad-length',
+  );
+  const hideSwipeHint = () => {
+    if (root.querySelector('.swiper-swipe-hint')) root.classList.add('swiper--interacted');
+  };
 
   return {
     modules: [Navigation, Pagination, EffectCoverflow, Keyboard],
@@ -150,7 +129,7 @@ function createSwiperConfig(root: SwiperRoot): SwiperOptions {
     },
     centeredSlides: true,
     slidesPerView: 'auto',
-    spaceBetween,
+    spaceBetween: Math.max(0, spaceBetween),
     loop: true,
     speed: useReducedMotion ? 0 : CAROUSEL_ANIMATION_SPEED_MS,
     keyboard: {
@@ -179,16 +158,12 @@ function createSwiperConfig(root: SwiperRoot): SwiperOptions {
         updateCounter(_this, counterPadLength);
       },
       slideChange(_this: SwiperInstance) {
-        hideSwipeHint(root);
+        hideSwipeHint();
         updateCounter(_this, counterPadLength);
         updatePaginationAria(_this);
       },
-      click() {
-        hideSwipeHint(root);
-      },
-      touchStart() {
-        hideSwipeHint(root);
-      },
+      click: hideSwipeHint,
+      touchStart: hideSwipeHint,
     },
   };
 }
@@ -218,8 +193,5 @@ export function destroyFeaturedMediaCarousel(root: SwiperRoot): void {
   delete root.dataset[SWIPER_INIT_FLAG];
   root.classList.remove('swiper--initialized', 'swiper--interacted');
   activeRoots.delete(root);
-  if (activeRoots.size === 0) {
-    reducedMotionQuery?.removeEventListener('change', updateMotionSettings);
-    reducedMotionQuery = null;
-  }
+  if (activeRoots.size === 0) resetCarouselState();
 }

@@ -24,7 +24,7 @@ const {
   gap,
   placeholderEffectName,
 } = Astro.props;
-
+const gridStyle = `--columns-desktop: ${columns.desktop}; --columns-mobile: ${columns.mobile}; --gap: ${gap}`;
 ---
 
 <section
@@ -37,7 +37,7 @@ const {
   {albums?.map((album) => (
     <div class="album-subsection" data-testid={`album-${album.id}`}>
       <h3 class="album-title">{album.title}</h3>
-      <div data-testid="gallery-grid" class="gallery-grid" style={`--columns-desktop: ${columns.desktop}; --columns-mobile: ${columns.mobile}; --gap: ${gap}`}>
+      <div data-testid="gallery-grid" class="gallery-grid" style={gridStyle}>
         {album.images.length > 0 ? (
           album.images.map((image) => (
             <Thumbnail image={image} placeholderEffectName={placeholderEffectName} />
@@ -51,7 +51,7 @@ const {
     </div>
   ))}
   {images.length > 0 && (
-    <div data-testid="gallery-grid" class="gallery-grid" style={`--columns-desktop: ${columns.desktop}; --columns-mobile: ${columns.mobile}; --gap: ${gap}`}>
+    <div data-testid="gallery-grid" class="gallery-grid" style={gridStyle}>
       {images.map((image) => (
         <Thumbnail image={image} placeholderEffectName={placeholderEffectName} />
       ))}

@@ -72,6 +72,26 @@ export function assertPositiveScale(value: unknown, key: string): number {
   return num;
 }
 
+export function resolvePositiveRange(config: unknown, path: string): [number, number] {
+  if (!Array.isArray(config) || config.length !== 2) {
+    throw new Error(`Invalid ${path} (must be a [min, max] tuple)`);
+  }
+  const min = assertFiniteNumber(config[0], `${path}.0`);
+  const max = assertFiniteNumber(config[1], `${path}.1`);
+  if (min <= 0 || min > max) {
+    throw new Error(`Invalid ${path} range (0 < min <= max required)`);
+  }
+  return [min, max];
+}
+
+export function resolveRatio(config: unknown, path: string): number {
+  const ratio = assertFiniteNumber(config, path);
+  if (ratio < 0 || ratio > 1) {
+    throw new Error(`Invalid ${path} (must be within [0, 1])`);
+  }
+  return ratio;
+}
+
 /**
  * Matches `value` against `pattern`, parses the first capture group as a finite number.
  * @returns the parsed number plus the full regex match array (so callers can read other capture groups).

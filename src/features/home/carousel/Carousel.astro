@@ -72,7 +72,6 @@ const nextIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"
             >
               <Photo
                 image={slide}
-                width={slide.responsive.widths.at(-1)}
                 loading={index === 0 ? 'eager' : 'lazy'}
                 decoding="async"
                 fetchpriority={index === 0 ? 'high' : 'auto'}
@@ -130,8 +129,9 @@ const nextIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"
 )}
 
 {hasSlides && <script>
-  import { onPageMount } from '~/shared/lifecycle';
-  import { initCarouselWithPrewarm } from './client';
+  import { mountCarousel } from './client';
 
-  onPageMount('.home-carousel', initCarouselWithPrewarm);
+  // On first visit astro:page-load waits for images, including the background.
+  mountCarousel();
+  document.addEventListener('astro:after-swap', mountCarousel);
 </script>}

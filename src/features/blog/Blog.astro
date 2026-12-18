@@ -1,12 +1,14 @@
 ---
+import type { StardustEffectConfig } from '~/shared/config/stardust';
 import { posts, postHref, type BlogPost } from './posts';
 
 interface Props {
   post: BlogPost;
   html: string;
+  stardust: StardustEffectConfig;
 }
 
-const { post, html } = Astro.props;
+const { post, html, stardust } = Astro.props;
 ---
 
   <section class="blog-page page-container layout-content-container">
@@ -35,9 +37,12 @@ const { post, html } = Astro.props;
       </aside>
 
       <div class="blog-detail">
-        <article class="card" id="blog-detail-card">
-          <h1 id="detail-title" class="title-fade">{post.title}</h1>
-          <div id="detail-content" set:html={html} />
+        <article class="card" id="blog-detail-card" data-local-transition="article">
+          <div class="blog-copy">
+            <h1 id="detail-title" class="title-fade detail-title">{post.title}</h1>
+            <div id="detail-content" class="detail-content" set:html={html} />
+          </div>
+          <blog-stardust hidden aria-hidden="true" data-stardust={JSON.stringify(stardust)}></blog-stardust>
         </article>
       </div>
     </div>
@@ -131,56 +136,89 @@ const { post, html } = Astro.props;
     min-width: 0;
   }
 
-  #detail-title {
+  #blog-detail-card {
+    position: relative;
+  }
+
+  .blog-copy:global([inert]) {
+    position: absolute;
+    inset: 0;
+    padding: inherit;
+    overflow: clip;
+  }
+
+  blog-stardust {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 2;
+    display: block;
+    width: 100%;
+    overflow: hidden;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+
+  blog-stardust[hidden] {
+    display: none;
+  }
+
+  blog-stardust :global(canvas) {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .detail-title {
     margin: 0 0 var(--space-stack-md);
     font-size: 1.5rem;
     font-weight: 700;
     color: var(--text-strong);
   }
 
-  #detail-content {
+  .detail-content {
     font-size: 1rem;
     color: var(--text-body);
     line-height: 1.6;
     overflow-wrap: anywhere;
   }
 
-  #detail-content :global(h2) {
+  .detail-content :global(h2) {
     margin: 1.5rem 0 0.75rem;
     font-size: 1.25rem;
     font-weight: 600;
     color: var(--text-strong);
   }
 
-  #detail-content :global(h3) {
+  .detail-content :global(h3) {
     margin: 1.25rem 0 0.5rem;
     font-size: 1.1rem;
     font-weight: 600;
     color: var(--text-strong);
   }
 
-  #detail-content :global(p) {
+  .detail-content :global(p) {
     margin: 0.75rem 0;
   }
 
-  #detail-content :global(pre) {
+  .detail-content :global(pre) {
     background: var(--shell-elevated-surface-bg);
     padding: 1rem;
     border-radius: var(--radius-sm);
     overflow-x: auto;
   }
 
-  #detail-content :global(.katex-display) {
+  .detail-content :global(.katex-display) {
     overflow-x: auto;
     overflow-y: hidden;
   }
 
-  #detail-content :global(code) {
+  .detail-content :global(code) {
     font-family: 'Consolas', 'Monaco', monospace;
     font-size: 0.875rem;
   }
 
-  #detail-content :global(blockquote) {
+  .detail-content :global(blockquote) {
     margin: 1rem 0;
     padding: 0.75rem 1rem;
     border-left: 3px solid var(--link-accent);
@@ -188,7 +226,7 @@ const { post, html } = Astro.props;
     border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   }
 
-  #detail-content :global(blockquote p) {
+  .detail-content :global(blockquote p) {
     margin: 0;
     color: var(--text-body);
   }
@@ -205,3 +243,223 @@ const { post, html } = Astro.props;
     }
   }
 </style>
+
+<script>
+  import type { StardustEffectConfig } from '~/shared/config/stardust';
+  import { drawStarPoint, starPulse, starRadius } from '~/shared/utils';
+
+  const smooth = (amount: number) => {
+    const value = Math.max(0, Math.min(1, amount));
+    return value * value * (3 - 2 * value);
+  };
+  const starColors = [
+    ['#f8fbff', 35], ['#91d5ff', 25], ['#c5adff', 15],
+    ['#88fff0', 10], ['#ffdc91', 10], ['#ffb6d9', 5],
+  ] as const;
+
+  function pickStarColor() {
+    let ticket = Math.random() * 100;
+    return starColors.find(([, weight]) => (ticket -= weight) < 0)![0];
+  }
+
+  function drawHalo(
+    ctx: CanvasRenderingContext2D, x: number, y: number, color: string,
+    pulse: number, primary: boolean, { haloRadiusPx, rayLengthPx: reach }: StardustEffectConfig['glow'],
+  ) {
+    const scale = 0.5 + pulse * 0.5;
+    const radius = haloRadiusPx[primary ? 1 : 0] * scale;
+    const halo = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    halo.addColorStop(0, color);
+    halo.addColorStop(0.2, `${color}99`);
+    halo.addColorStop(0.55, `${color}30`);
+    halo.addColorStop(1, `${color}00`);
+    ctx.globalAlpha = pulse;
+    ctx.fillStyle = halo;
+    ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+
+    if (!primary) return;
+    const rays = ctx.createRadialGradient(x, y, 0, x, y, reach);
+    rays.addColorStop(0, 'white');
+    rays.addColorStop(1, `${color}00`);
+    ctx.strokeStyle = rays;
+    ctx.beginPath();
+    ctx.moveTo(x - reach, y);
+    ctx.lineTo(x + reach, y);
+    ctx.moveTo(x, y - reach);
+    ctx.lineTo(x, y + reach);
+    ctx.stroke();
+  }
+
+  class BlogStardust extends HTMLElement {
+    declare config: StardustEffectConfig;
+    declare scatterEnd: number;
+    declare prepare: (_height: number) => void;
+    declare draw: (_progress: number) => void;
+
+    connectedCallback() {
+      this.config = JSON.parse(this.dataset.stardust!);
+      if (!this.config.enabled) return;
+      this.scatterEnd = (1 - this.config.motion.diffuseRatio) / 2;
+
+      const canvas = document.createElement('canvas');
+      this.replaceChildren(canvas);
+      const context = canvas.getContext('2d')!;
+
+      this.prepare = (height) => {
+        this.hidden = false;
+        const width = this.clientWidth;
+        const ratio = Math.min(window.devicePixelRatio, 1.5);
+        this.style.height = `${height}px`;
+        canvas.width = Math.round(width * ratio);
+        canvas.height = Math.round(height * ratio);
+        context.setTransform(ratio, 0, 0, ratio, 0, 0);
+        const random = Math.random;
+        const { stars: { density, size, brightProb, primaryProb }, motion, glow } = this.config;
+        const { distancePx: [minDistance, maxDistance] } = motion;
+        const primaryStart = 1 - primaryProb;
+        const brightStart = 1 - (brightProb + primaryProb);
+        const sample = (min: number, max: number) => min + random() * (max - min);
+        const count = Math.ceil(width * height / density);
+        const columns = Math.max(1, Math.ceil(Math.sqrt(count * width / height)));
+        const rows = Math.ceil(count / columns);
+        const padding = Math.min(Math.max(glow.haloRadiusPx[1], glow.rayLengthPx) + 1, width / 2, height / 2);
+        const clampX = (x: number) => Math.max(padding, Math.min(width - padding, x));
+        const clampY = (y: number) => Math.max(padding, Math.min(height - padding, y));
+        const travelRatio = this.scatterEnd;
+        // One jittered point per cell keeps the visible area evenly filled, without clusters.
+        const stars = Array.from({ length: count }, (_, index) => {
+          const row = Math.floor(index / columns);
+          const rowColumns = Math.min(columns, count - row * columns);
+          const angle = random() * Math.PI * 2;
+          const distance = sample(minDistance, maxDistance);
+          const rank = random();
+          return {
+            x: padding + (index % columns + sample(0.2, 0.8)) * (width - padding * 2) / rowColumns,
+            y: padding + (row + sample(0.2, 0.8)) * (height - padding * 2) / rows,
+            dx: Math.cos(angle) * distance,
+            dy: Math.sin(angle) * distance,
+            // The drift and floating offset together stay inside the short-range cap.
+            sway: Math.min(maxDistance * 0.15, maxDistance - distance),
+            delay: sample(0, 0.18),
+            span: sample(0.65, 0.82),
+            radius: starRadius(size[0] + rank * (size[1] - size[0])),
+            bright: rank >= brightStart,
+            primary: rank >= primaryStart,
+            phase: random(),
+            color: pickStarColor(),
+          };
+        });
+        this.draw = (progress) => {
+          context.clearRect(0, 0, width, height);
+          if (progress <= 0 || progress >= 1) return;
+          context.globalAlpha = 1;
+          context.shadowBlur = 0;
+          const remaining = Math.min(progress, 1 - progress);
+          for (const star of stars) {
+            const envelope = smooth(remaining / (travelRatio * (0.2 + star.phase * 0.35)));
+            const travel = smooth((remaining / travelRatio - star.delay) / star.span);
+            const phase = star.phase + progress * 0.2;
+            const floatX = Math.sin(phase * Math.PI * 2) * star.sway / Math.SQRT2;
+            const floatY = Math.cos(phase * Math.PI * 2 * 0.73) * star.sway / Math.SQRT2;
+            const starX = clampX(star.x + (star.dx + floatX) * travel);
+            const starY = clampY(star.y + (star.dy + floatY) * travel);
+            const twinkle = starPulse(phase % 1, 0.5);
+            const pulse = envelope * (star.bright ? 0.35 + twinkle * 0.65 : 0.25 + twinkle * 0.75);
+            if (star.bright) {
+              context.shadowBlur = 0;
+              drawHalo(context, starX, starY, star.color, pulse, star.primary, glow);
+            }
+            context.shadowBlur = glow.shadowBlur;
+            context.fillStyle = star.primary ? '#ffffff' : star.color;
+            context.shadowColor = star.color;
+            drawStarPoint(context, starX, starY, star.radius, pulse);
+          }
+        };
+      };
+    }
+  }
+
+  customElements.define('blog-stardust', BlogStardust);
+
+  function revealArticle(copy: HTMLElement, amount: number) {
+    const opacity = smooth(amount);
+    copy.style.opacity = String(opacity);
+    copy.style.filter = `blur(${(1 - opacity) * 4}px)`;
+  }
+
+  function transitionArticle(outgoing: HTMLElement, scroll: number) {
+    const dust = document.querySelector<BlogStardust>('blog-stardust')!;
+    if (!dust.config.enabled) return;
+    const card = dust.parentElement!;
+    const incoming = card.querySelector<HTMLElement>('.blog-copy')!;
+    const rect = card.getBoundingClientRect();
+    const height = Math.min(rect.height, innerHeight - rect.top);
+    if (height <= 0 || rect.top < 0) return;
+
+    // Keep the previous viewport in place while the router resets scroll.
+    outgoing.inert = true;
+    outgoing.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
+    outgoing.style.top = `${-scroll}px`;
+    card.append(outgoing);
+    dust.prepare(height);
+    incoming.style.opacity = '0';
+
+    const { durationMs } = dust.config.motion;
+    const { scatterEnd } = dust;
+    const gatherStart = 1 - scatterEnd;
+    let frame: number;
+    let start: number;
+    const cleanup = () => {
+      cleanupArticleTransition = undefined;
+      cancelAnimationFrame(frame);
+      outgoing.remove();
+      incoming.style.opacity = '';
+      incoming.style.filter = '';
+      dust.hidden = true;
+    };
+
+    // Old text leaves before the diffusion phase; new text appears as stars gather.
+    const dissolve = (now: number) => {
+      if (!dust.isConnected) {
+        cleanup();
+        return;
+      }
+      start ??= now;
+      const progress = Math.min((now - start) / durationMs, 1);
+      if (progress >= 1) {
+        cleanup();
+        return;
+      }
+      if (progress < scatterEnd) {
+        revealArticle(outgoing, 1 - progress / scatterEnd);
+      } else {
+        outgoing.remove();
+        revealArticle(incoming, (progress - gatherStart) / scatterEnd);
+      }
+      dust.draw(progress);
+      frame = requestAnimationFrame(dissolve);
+    };
+    frame = requestAnimationFrame(dissolve);
+    return cleanup;
+  }
+
+  let cleanupArticleTransition: (() => void) | undefined;
+
+  document.addEventListener('astro:before-swap', ({ newDocument }) => {
+    cleanupArticleTransition?.();
+    cleanupArticleTransition = undefined;
+    const outgoing = document.querySelector<HTMLElement>('.blog-copy:not([inert])');
+    const selected = newDocument.querySelector('.blog-item[aria-current]')?.getAttribute('href');
+    const effect = document.querySelector<BlogStardust>('blog-stardust');
+    if (!outgoing || !selected || !effect?.config.enabled || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    if (document.querySelector('.blog-item[aria-current]')?.getAttribute('href') === selected) return;
+    const scroll = window.scrollY;
+
+    const afterSwap = () => {
+      cleanupArticleTransition = transitionArticle(outgoing, scroll);
+    };
+    document.addEventListener('astro:after-swap', afterSwap, { once: true });
+    cleanupArticleTransition = () => document.removeEventListener('astro:after-swap', afterSwap);
+  });
+</script>

@@ -1,5 +1,3 @@
-import type { ImageMetadata } from 'astro';
-
 import { compareNatural } from '~/shared/content/normalize';
 import { PHOTOGRAPHY_FILTER, CONTENT_MODULE_KEY_PREFIX } from '~/shared/content/paths';
 import type { ContentImage, ContentImageOptions, ImagePolicy } from '~/shared/media/types';
@@ -28,27 +26,18 @@ export interface MediaCategory {
   albums?: MediaAlbum[];
 }
 
-interface ImageModuleEntry {
-  default: ImageMetadata;
-}
-
-/** Type guard for Vite glob results: Astro image imports are objects with a `default` export containing ImageMetadata, but the glob type is too broad to guarantee this at compile time. */
-function isImageModuleEntry(mod: unknown): mod is ImageModuleEntry {
-  return mod !== null && typeof mod === 'object' && 'default' in mod;
-}
-
 export function loadMediaTreeFromGallery(
   galleryImageOptions: ContentImageOptions,
   loadImageFromContentPath: (_path: string, _options: ContentImageOptions) => MediaImage | null
 ): MediaCategory[] {
   const categories = new Map<string, { category: MediaCategory; albums: Map<string, MediaAlbum> }>();
 
-  const entries = Object.entries(CONTENT_IMAGE_MODULES)
-    .filter((entry): entry is [string, ImageModuleEntry] =>
-      isImageModuleEntry(entry[1]) && entry[0].includes(PHOTOGRAPHY_FILTER))
-    .sort(([pathA], [pathB]) => compareNatural(pathA, pathB));
+  const paths = Object.keys(CONTENT_IMAGE_MODULES).filter(path => {
+    const mod = CONTENT_IMAGE_MODULES[path];
+    return path.includes(PHOTOGRAPHY_FILTER) && mod !== null && typeof mod === 'object' && 'default' in mod;
+  }).sort(compareNatural);
 
-  for (const [path] of entries) {
+  for (const path of paths) {
     const image = loadImageFromContentPath(path.replace(CONTENT_MODULE_KEY_PREFIX, ''), galleryImageOptions);
 
     if (!image) {

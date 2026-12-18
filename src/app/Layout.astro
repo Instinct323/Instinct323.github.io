@@ -6,8 +6,7 @@ import Footer from './Footer.astro';
 import Header from './Header.astro';
 import Background from './background/Background.astro';
 import RecordControl from './music/RecordControl.astro';
-import { siteConfig } from '~/app/site';
-import { resolveMusicConfig } from './music/music';
+import { musicConfig, siteConfig, siteUrl } from './site';
 import { resolveLayoutSeo } from './seo';
 import { buildShellStyle, type Shell, type ContentWidth } from './shell';
 import './shell.css';
@@ -34,33 +33,25 @@ const {
   needsKatex = false,
 } = Astro.props;
 
-const siteMetadata = siteConfig.metadata;
-const musicConfig = resolveMusicConfig(siteConfig.music);
-
-const siteUrl = new URL(siteMetadata.siteUrl);
-
-const {
-  resolvedTitle,
-  resolvedDescription,
-  keyword,
-  canonicalUrl,
-  sitemapUrl,
-} = resolveLayoutSeo({ title, description, siteMetadata, siteUrl, pathname: Astro.url.pathname });
-
-const shellStyle = buildShellStyle(shell, contentWidth);
+const { starfield, startrail } = siteConfig.effects;
+const { resolvedTitle, resolvedDescription, ...seo } = resolveLayoutSeo({
+  title, description, siteMetadata: siteConfig.metadata, siteUrl, pathname: Astro.url.pathname,
+});
 
 ---
 
 <!doctype html>
-<html lang="en" transition:animate="none">
+<html
+  lang="en"
+  data-star-trail-enabled={String(starfield.enabled && startrail.enabled)}
+  data-star-trail-duration={startrail.durationMs}
+>
   <head>
     <LayoutHead
       generator={Astro.generator}
       title={resolvedTitle}
       description={resolvedDescription}
-      keyword={keyword}
-      canonicalUrl={canonicalUrl}
-      sitemapUrl={sitemapUrl}
+      {...seo}
       type={type}
       noindex={noindex}
       needsKatex={needsKatex}
@@ -110,12 +101,13 @@ const shellStyle = buildShellStyle(shell, contentWidth);
       })();
     </script>
   </head>
-  <body data-shell={shell} style={shellStyle}>
+  <body data-shell={shell} style={buildShellStyle(shell, contentWidth)}>
     <div
       class="navigation-progress"
       data-navigation-progress
       aria-hidden="true"
       transition:persist="navigation-progress"
+      transition:name="navigation-progress"
       transition:animate="none"
     />
     <Background />
@@ -133,12 +125,10 @@ const shellStyle = buildShellStyle(shell, contentWidth);
       import { initStarfieldFromDocument } from './background/bootstrap';
       import { initRecordControl } from './music/record-control';
       import { initOutletSwap } from './outlet';
-      import { initNavigationProgress } from './progress';
 
       initStarfieldFromDocument();
       initRecordControl();
       initOutletSwap();
-      initNavigationProgress();
     </script>
   </body>
 </html>

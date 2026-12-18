@@ -2,10 +2,11 @@ import { readFileSync, statSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
 import { parse, type ParseError } from 'jsonc-parser';
 import { resolveHomePageConfig, type HomePageConfig } from '../shared/config/home.ts';
+import { resolveStardustEffectConfig, type StardustEffectConfig } from '../shared/config/stardust.ts';
 import { resolveSiteImageConfig, type SiteImageConfig } from '../shared/media/config.ts';
 import { computeGalleryWidthsFromGrid, type GridDefinition } from '../shared/media/sizing.ts';
 import { assertObject, assertPositiveInteger, assertString } from '../shared/validation.ts';
-import { resolveMeteorEffectConfig, resolveStarfieldEffectConfig } from './background/config.ts';
+import { resolveMeteorEffectConfig, resolveStarfieldEffectConfig, resolveStarTrailEffectConfig } from './background/config.ts';
 import type { BackgroundEffectsConfig } from './background/types.ts';
 import { validateMusicFileName } from './music/music.ts';
 
@@ -33,7 +34,7 @@ export interface SiteConfig {
   home: HomePageConfig;
   image: SiteImageConfig;
   photography: { grid: GridDefinition };
-  effects: BackgroundEffectsConfig;
+  effects: BackgroundEffectsConfig & { stardust: StardustEffectConfig };
 }
 
 export type NavigationConfig = SiteConfig['navigation'];
@@ -58,7 +59,7 @@ export function parseSiteConfig(raw: string, filePath: string): SiteConfig {
       throw new SyntaxError(errors.map(({ offset, error }) => `offset ${offset + 1}: error ${error}`).join('; '));
     }
     const config = assertObject<SiteConfig>(parsed, 'site');
-    for (const field of ['metadata', 'navigation', 'home', 'image', 'photography', 'effects'] as const) {
+    for (const field of ['metadata', 'navigation', 'photography', 'effects'] as const) {
       assertObject(config[field], field);
     }
     config.metadata.siteUrl = assertString(config.metadata.siteUrl, 'metadata.siteUrl');
@@ -112,7 +113,9 @@ export function parseSiteConfig(raw: string, filePath: string): SiteConfig {
     }
     config.effects = {
       starfield: resolveStarfieldEffectConfig(config.effects.starfield),
+      startrail: resolveStarTrailEffectConfig(config.effects.startrail),
       meteor: resolveMeteorEffectConfig(config.effects.meteor),
+      stardust: resolveStardustEffectConfig(config.effects.stardust),
     };
     validateMusicFileName(config.music);
     return config;

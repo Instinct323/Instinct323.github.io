@@ -1,5 +1,6 @@
 ---
 import Layout from '~/app/Layout.astro';
+import { siteConfig } from '~/app/site';
 import Blog from '~/features/blog/Blog.astro';
 import { posts } from '~/features/blog/posts';
 import { renderArticle } from '~/shared/content/markdown';
@@ -9,5 +10,5 @@ const { html, hasMath } = renderArticle(post.content, post.sourcePath);
 ---
 
 <Layout title="Blog" needsKatex={hasMath} contentWidth="wide">
-  <Blog post={post} html={html} />
+  <Blog post={post} html={html} stardust={siteConfig.effects.stardust} />
 </Layout>

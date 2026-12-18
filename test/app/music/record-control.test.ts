@@ -120,7 +120,7 @@ describe('record progress and native button control', () => {
     expect(audio.play).not.toHaveBeenCalled();
   });
 
-  it.each([null, '0'])('defers metadata until window load for saved progress %s', (savedTime) => {
+  it.each([null, '0'])('skips metadata even after window load for saved progress %s', (savedTime) => {
     if (savedTime !== null) {
       sessionStorage.setItem(key, savedTime);
     }
@@ -128,14 +128,14 @@ describe('record progress and native button control', () => {
     expect(audio.preload).toBe('none');
     expect(audio.load).not.toHaveBeenCalled();
     window.dispatchEvent(new Event('load'));
-    expect(audio.preload).toBe('metadata');
+    expect(audio.preload).toBe('none');
     expect(audio.load).not.toHaveBeenCalled();
   });
 
-  it('enables metadata preload without reloading when initialization follows window load', () => {
+  it('skips metadata when initialization follows window load', () => {
     vi.spyOn(document, 'readyState', 'get').mockReturnValue('complete');
     initRecordControl();
-    expect(audio.preload).toBe('metadata');
+    expect(audio.preload).toBe('none');
     expect(audio.load).not.toHaveBeenCalled();
   });
 
@@ -147,7 +147,7 @@ describe('record progress and native button control', () => {
     Object.assign(audio, { paused: false });
     audio.dispatchEvent(new Event('playing'));
     window.dispatchEvent(new Event('load'));
-    expect(audio.preload).toBe('metadata');
+    expect(audio.preload).toBe('none');
     initRecordControl();
     expect(document.querySelector('audio')).toBe(audio);
     expect(document.querySelectorAll('audio')).toHaveLength(1);

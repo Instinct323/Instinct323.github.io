@@ -5,17 +5,16 @@ import type { ContentImage } from '~/shared/media/types';
 
 interface Props extends Omit<HTMLAttributes<'img'>, 'src' | 'width' | 'height' | 'alt'> {
   image: ContentImage;
-  width?: number;
 }
 
-const { image, width = image.width, ...attributes } = Astro.props;
+const { image, ...attributes } = Astro.props;
 const { responsive } = image;
 ---
 
 <Image
   src={image.source}
   alt={image.alt}
-  width={width}
+  width={responsive.widths.at(-1)}
   widths={responsive.widths}
   sizes={responsive.sizes}
   format={responsive.format}

@@ -1,25 +1,5 @@
-import { assertBoolean, assertFiniteNumber, assertObject } from '../../shared/validation.ts';
-import type { MeteorEffectConfig, StarfieldEffectConfig } from './types';
-
-function resolvePositiveRange(config: unknown, path: string): [number, number] {
-  if (!Array.isArray(config) || config.length !== 2) {
-    throw new Error(`Invalid ${path} (must be a [min, max] tuple)`);
-  }
-  const min = assertFiniteNumber(config[0], `${path}.0`);
-  const max = assertFiniteNumber(config[1], `${path}.1`);
-  if (min <= 0 || min > max) {
-    throw new Error(`Invalid ${path} range (0 < min <= max required)`);
-  }
-  return [min, max];
-}
-
-function resolveRatio(config: unknown, path: string): number {
-  const ratio = assertFiniteNumber(config, path);
-  if (ratio < 0 || ratio > 1) {
-    throw new Error(`Invalid ${path} (must be within [0, 1])`);
-  }
-  return ratio;
-}
+import { assertBoolean, assertFiniteNumber, assertObject, resolvePositiveRange, resolveRatio } from '../../shared/validation.ts';
+import type { MeteorEffectConfig, StarfieldEffectConfig, StarTrailEffectConfig } from './types';
 
 export function resolveStarfieldEffectConfig(config: unknown): StarfieldEffectConfig {
   const raw = assertObject<Partial<StarfieldEffectConfig>>(config, 'effects.starfield');
@@ -39,6 +19,16 @@ export function resolveStarfieldEffectConfig(config: unknown): StarfieldEffectCo
     lifetimeMs,
     fadeRatio,
   };
+}
+
+export function resolveStarTrailEffectConfig(config: unknown): StarTrailEffectConfig {
+  const raw = assertObject<Partial<StarTrailEffectConfig>>(config, 'effects.startrail');
+  const durationMs = assertFiniteNumber(raw.durationMs, 'effects.startrail.durationMs');
+  const angleDeg = assertFiniteNumber(raw.angleDeg, 'effects.startrail.angleDeg');
+  if (durationMs <= 0) throw new Error('Invalid effects.startrail.durationMs (must be > 0)');
+  if (angleDeg <= 0 || angleDeg > 90) throw new Error('Invalid effects.startrail.angleDeg (must be within (0, 90])');
+
+  return { enabled: assertBoolean(raw.enabled, 'effects.startrail.enabled'), durationMs, angleDeg };
 }
 
 export function resolveMeteorEffectConfig(config: unknown): MeteorEffectConfig {

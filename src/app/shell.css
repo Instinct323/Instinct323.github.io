@@ -1,6 +1,8 @@
 html {
   background: var(--page-canvas);
   scrollbar-gutter: stable;
+  /* Keep the shared background and canvas out of the root snapshot. */
+  view-transition-name: none;
 }
 
 body {
@@ -109,6 +111,16 @@ img {
 
 .page-stage {
   position: relative;
+}
+
+html[data-outlet-transition] .site-shell > :is(header, footer) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-outlet-transition] [data-page-outlet] {
+  --glass-blur: none;
+  pointer-events: none;
 }
 
 /* Body isolation places this above the background, below the page content.

@@ -2,9 +2,7 @@ import path from 'node:path';
 
 const NUMERIC_PREFIX_PATTERN = /^\d+-(.+)$/;
 
-export function compareNatural(a: string, b: string): number {
-  return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
-}
+export const compareNatural = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }).compare;
 
 export function filenameWithoutExt(filename: string): string {
   return path.parse(filename).name;

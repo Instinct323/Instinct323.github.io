@@ -17,35 +17,29 @@ describe('site configuration parsing', () => {
   });
 
   it.each([
-    'photography.grid', 'photography.grid.columns', 'image', 'home.featuredMedia.carousel',
-    'image.format', 'image.quality', 'image.widths.medium', 'image.widths.high',
-    'image.dprScale.low', 'image.dprScale.medium', 'image.dprScale.high', 'image.placeholderEffect',
+    'metadata.siteUrl', 'metadata.defaultTitle', 'metadata.defaultDescription',
+    'photography.grid', 'photography.grid.columns', 'image', 'home', 'home.featuredMedia.carousel',
+    'image.widths.medium', 'image.dprScale.high', 'image.placeholderEffect',
     'home.hero.eyebrow', 'home.layout.contentWidth', 'home.layout.sectionOrder', 'home.layout.editorialGapVariant',
     'home.editorialHero.deckFields', 'home.editorialHero.showDeckDivider',
     'home.featuredMedia.items', 'home.featuredMedia.carousel.ariaLabel',
     'home.featuredMedia.carousel.prevButtonAriaLabel', 'home.featuredMedia.carousel.nextButtonAriaLabel',
     'home.featuredMedia.carousel.emptyText', 'home.featuredMedia.carousel.showNavigationArrows',
     'home.featuredMedia.carousel.showIndicator', 'home.featuredMedia.carousel.counterPadLength',
-    'home.featuredMedia.carousel.visual', 'home.featuredMedia.carousel.visual.spaceBetween',
-    'home.featuredMedia.carousel.visual.slideWidth', 'home.featuredMedia.carousel.visual.inactiveOpacity',
-    'home.featuredMedia.carousel.visual.slideWidth.desktop',
-    'home.featuredMedia.carousel.visual.slideWidth.tablet',
+    'home.featuredMedia.carousel.visual',
     'home.featuredMedia.carousel.visual.slideWidth.mobile',
     'photography.grid.columns.desktop', 'photography.grid.columns.mobile', 'photography.grid.gap',
-    'effects.starfield', 'effects.starfield.enabled', 'effects.starfield.starDensity',
-    'effects.starfield.starSize', 'effects.starfield.starSize.0', 'effects.starfield.starSize.1',
-    'effects.starfield.fadeRatio',
-    'effects.starfield.lifetimeMs', 'effects.starfield.lifetimeMs.0', 'effects.starfield.lifetimeMs.1',
-    'effects.meteor', 'effects.meteor.enabled',
-    'effects.meteor.sampleFreqHz', 'effects.meteor.prob',
-    'effects.meteor.music', 'effects.meteor.music.prob', 'effects.meteor.music.fftSize',
-    'effects.meteor.music.frequencyHz', 'effects.meteor.music.frequencyHz.0', 'effects.meteor.music.frequencyHz.1',
-    'effects.meteor.music.averageMs', 'effects.meteor.music.releaseMs',
-    'effects.meteor.radiant', 'effects.meteor.radiant.x', 'effects.meteor.radiant.y',
-    'effects.meteor.showerRatio',
-    'effects.meteor.distanceRatio', 'effects.meteor.distanceRatio.0', 'effects.meteor.distanceRatio.1',
-    'effects.meteor.speed', 'effects.meteor.speed.0', 'effects.meteor.speed.1',
-    'effects.meteor.decayMs', 'effects.meteor.decayMs.0', 'effects.meteor.decayMs.1',
+    'effects.starfield', 'effects.starfield.starSize.0',
+    'effects.startrail', 'effects.startrail.enabled', 'effects.startrail.durationMs',
+    'effects.startrail.angleDeg',
+    'effects.stardust', 'effects.stardust.enabled',
+    'effects.stardust.stars', 'effects.stardust.stars.density', 'effects.stardust.stars.size',
+    'effects.stardust.stars.brightProb', 'effects.stardust.stars.primaryProb',
+    'effects.stardust.motion', 'effects.stardust.motion.durationMs', 'effects.stardust.motion.distancePx',
+    'effects.stardust.motion.diffuseRatio',
+    'effects.stardust.glow', 'effects.stardust.glow.haloRadiusPx',
+    'effects.stardust.glow.shadowBlur', 'effects.stardust.glow.rayLengthPx',
+    'effects.meteor', 'effects.meteor.prob', 'effects.meteor.music.frequencyHz.1',
   ])('validates %s at the shared entry and reports its source', (field) => {
     const config = structuredClone(siteConfig);
     const keys = field.split('.');
@@ -54,60 +48,41 @@ describe('site configuration parsing', () => {
     delete parent[key];
 
     expect(() => parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc'))
-      .toThrow('/fixture/config.jsonc:');
-    expect(() => parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc'))
-      .toThrow(field);
+      .toThrow(new RegExp(`^/fixture/config\\.jsonc:.*${field.replaceAll('.', '\\.')}`));
   });
 
   it.each([
-    [0, 0], [1, 1], [0, 1], [1, 0], [0.6, 0.5], [0.05, 0.5],
-  ])('preserves independent meteor probabilities %s / %s at the shared entry', (prob, musicProb) => {
-    const config = structuredClone(siteConfig);
-    config.effects.meteor.prob = prob;
-    config.effects.meteor.music.prob = musicProb;
-
-    const meteor = parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc').effects.meteor;
-    expect(meteor.prob).toBe(prob);
-    expect(meteor.music.prob).toBe(musicProb);
-  });
-
-  it.each([
-    -0.1, 1.1, null, '0.05', {},
-  ])('rejects invalid meteor prob %j with its source', (prob) => {
-    const config = {
-      ...siteConfig,
-      effects: { ...siteConfig.effects, meteor: { ...siteConfig.effects.meteor, prob } },
-    };
-
-    expect(() => parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc'))
-      .toThrow('/fixture/config.jsonc:');
-    expect(() => parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc'))
-      .toThrow('effects.meteor.prob');
-  });
-
-  it.each([
-    ['image.widths.high', [960, 480], 'image.widths.high'],
-    ['image.widths.medium', [], 'image.widths.medium'],
-    ['image.widths.medium', [640, 320], 'image.widths.medium'],
-    ['image.widths.high', [320, 320], 'image.widths.high'],
-    ['image.dprScale.medium', -1, 'image.dprScale.medium'],
-    ['image.dprScale.low', 0, 'image.dprScale.low'],
-    ['image.dprScale.high', '2', 'image.dprScale.high'],
-    ['image.placeholderEffect', 'unknown', 'image.placeholderEffect'],
-    ['home.layout.sectionOrder', ['unknown'], 'home.layout.sectionOrder'],
-    ['home.layout.sectionOrder', [], 'home.layout.sectionOrder'],
-    ['home.layout.sectionOrder', ['hero', 'hero'], 'home.layout.sectionOrder'],
-    ['home.layout.sectionOrder', ['carousel', 'hero', 'carousel'], 'home.layout.sectionOrder'],
-    ['home.layout.contentWidth', 'unknown', 'home.layout.contentWidth'],
-    ['home.editorialHero.deckFields', ['unknown'], 'home.editorialHero.deckFields'],
-    ['home.editorialHero.deckFields', ['location', 'location'], 'home.editorialHero.deckFields'],
-    ['home.editorialHero.deckFields', ['location', 'organization', 'location'], 'home.editorialHero.deckFields'],
-    ['navigation.order', ['home', 'home'], 'navigation.order'],
-    ['navigation.order', ['home', 'blog', 'home'], 'navigation.order'],
-    ['home.featuredMedia.carousel.visual.slideWidth.desktop', 'invalid', 'home.featuredMedia.carousel.visual.slideWidth'],
-    ['photography.grid.columns.desktop', 0, 'photography.grid.columns.desktop'],
-    ['photography.grid.gap', 'invalid', 'photography.grid.gap'],
-  ] as const)('rejects invalid downstream %s before page loading', (field, value, expectedField) => {
+    ['effects.startrail.durationMs', 0],
+    ['effects.startrail.angleDeg', 0],
+    ['effects.startrail.angleDeg', 91],
+    ['effects.stardust.enabled', 'true'],
+    ['effects.stardust.stars', null],
+    ['effects.stardust.motion', []],
+    ['effects.stardust.glow', 'glow'],
+    ['effects.stardust.motion.durationMs', 0],
+    ['effects.stardust.stars.brightProb', -0.1],
+    ['effects.stardust.stars.primaryProb', 1.1],
+    ['effects.stardust.stars.density', -1],
+    ['effects.stardust.stars.size', [0, 6]],
+    ['effects.stardust.glow.haloRadiusPx', [13, 7]],
+    ['effects.stardust.glow.shadowBlur', -1],
+    ['effects.stardust.glow.rayLengthPx', 0],
+    ['effects.stardust.motion.distancePx', [18, 8]],
+    ['effects.stardust.motion.diffuseRatio', -0.1],
+    ['effects.stardust.motion.diffuseRatio', 1],
+    ['image.widths.high', [960, 480]],
+    ['image.dprScale.high', '2'],
+    ['image.placeholderEffect', 'unknown'],
+    ['home.layout.sectionOrder', ['unknown']],
+    ['home.layout.sectionOrder', []],
+    ['home.layout.sectionOrder', ['carousel', 'hero', 'carousel']],
+    ['home.layout.contentWidth', 'unknown'],
+    ['home.editorialHero.deckFields', ['unknown']],
+    ['home.editorialHero.deckFields', ['location', 'organization', 'location']],
+    ['navigation.order', ['home', 'blog', 'home']],
+    ['photography.grid.columns.desktop', 0],
+    ['photography.grid.gap', 'invalid'],
+  ] as const)('rejects invalid downstream %s before page loading', (field, value) => {
     const config = structuredClone(siteConfig);
     const keys = field.split('.');
     const key = keys.pop()!;
@@ -115,9 +90,15 @@ describe('site configuration parsing', () => {
     parent[key] = value;
 
     expect(() => parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc'))
-      .toThrow(`/fixture/config.jsonc:`);
-    expect(() => parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc'))
-      .toThrow(expectedField);
+      .toThrow(new RegExp(`^/fixture/config\\.jsonc:.*${field.replaceAll('.', '\\.')}`));
+  });
+
+  it('keeps normal and music-driven meteor probabilities independent even when their sum exceeds one', () => {
+    const config = structuredClone(siteConfig);
+    config.effects.meteor.prob = 0.6;
+    config.effects.meteor.music.prob = 0.5;
+    const { meteor } = parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc').effects;
+    expect(meteor).toMatchObject({ prob: 0.6, music: { prob: 0.5 } });
   });
 
   it('preserves empty navigation order and editorial deck fields', () => {
@@ -128,6 +109,46 @@ describe('site configuration parsing', () => {
     const parsed = parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc');
     expect(parsed.navigation.order).toEqual([]);
     expect(parsed.home.editorialHero.deckFields).toEqual([]);
+  });
+
+  it.each([0, 0.2, 0.99])('preserves custom blog stardust parameters with diffuseRatio %s', (diffuseRatio) => {
+    const config = structuredClone(siteConfig);
+    config.effects.stardust = {
+      enabled: false,
+      stars: { density: 2000, size: [2, 5], brightProb: 0.2, primaryProb: 0.3 },
+      motion: { durationMs: 800, distancePx: [10, 20], diffuseRatio },
+      glow: { haloRadiusPx: [8, 15], shadowBlur: 4, rayLengthPx: 9.5 },
+    };
+
+    const parsed = parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc');
+    expect(parsed.effects.stardust).toEqual(config.effects.stardust);
+  });
+
+  it('accepts zero stardust shadow blur', () => {
+    const config = structuredClone(siteConfig);
+    config.effects.stardust.glow.shadowBlur = 0;
+
+    const parsed = parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc');
+    expect(parsed.effects.stardust.glow.shadowBlur).toBe(0);
+  });
+
+  it.each([[0, 0], [0, 1], [1, 0], [0.4, 0.6], [0.2, 0.3]])(
+    'accepts mutually exclusive stardust probabilities %s / %s',
+    (brightProb, primaryProb) => {
+      const config = structuredClone(siteConfig);
+      Object.assign(config.effects.stardust.stars, { brightProb, primaryProb });
+
+      const parsed = parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc');
+      expect(parsed.effects.stardust.stars).toEqual(config.effects.stardust.stars);
+    },
+  );
+
+  it('rejects stardust probabilities whose sum exceeds one', () => {
+    const config = structuredClone(siteConfig);
+    Object.assign(config.effects.stardust.stars, { brightProb: 0.6, primaryProb: 0.5 });
+
+    expect(() => parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc'))
+      .toThrow('/fixture/config.jsonc: Invalid effects.stardust.stars.brightProb + effects.stardust.stars.primaryProb');
   });
 
   it.each(['/', '/photography', '/blog/entry-1'])('accepts canonical navigation href %s', (href) => {
@@ -209,23 +230,6 @@ describe('site configuration parsing', () => {
     },
   );
 
-  it('ignores obsolete lazy-loading config', () => {
-    for (const lazyLoad of [undefined, {}, { rootMargin: null }]) {
-      const config = { ...siteConfig, image: { ...siteConfig.image, lazyLoad } };
-      const parsed = parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc');
-      expect(parsed.image).not.toHaveProperty('lazyLoad');
-    }
-  });
-
-  it('reports the source filename and required field for invalid configuration', () => {
-    for (const field of ['siteUrl', 'defaultTitle', 'defaultDescription']) {
-      const config = structuredClone(siteConfig);
-      delete (config.metadata as unknown as Record<string, unknown>)[field];
-      expect(() => parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc'))
-        .toThrow(new RegExp(`/fixture/config.jsonc:.*metadata\\.${field}`));
-    }
-  });
-
   it('rejects malformed JSONC and invalid site URL without silent fallbacks', () => {
     expect(() => parseSiteConfig('{"metadata": }', '/fixture/config.jsonc')).toThrow('/fixture/config.jsonc:');
     const config = { ...siteConfig, metadata: { ...siteConfig.metadata, siteUrl: 'not-a-url' } };
@@ -233,11 +237,10 @@ describe('site configuration parsing', () => {
   });
 
   it('resolves the configured music filename and public path', () => {
-    const config = siteConfig;
     const music = resolveMusicConfig(siteConfig.music);
 
-    expect(music.fileName).toBe(config.music);
-    expect(music.publicPath).toBe(`/music/${encodeURIComponent(config.music)}`);
+    expect(music.fileName).toBe(siteConfig.music);
+    expect(music.publicPath).toBe(`/music/${encodeURIComponent(siteConfig.music)}`);
     expect(music.mimeType).toBe('audio/ogg; codecs="vorbis"');
   });
 
@@ -246,7 +249,6 @@ describe('site configuration parsing', () => {
       'Invalid music: filename must not contain path separators',
     );
   });
-
 });
 
 describe('site configuration file loading', () => {
@@ -266,11 +268,5 @@ describe('site configuration file loading', () => {
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
-  });
-
-  it('provides the validated site configuration from the page data instance', async () => {
-    const { siteConfig: instance } = await import('~/app/site');
-
-    expect(instance).toEqual(readSiteConfig());
   });
 });

@@ -5,6 +5,7 @@ import type { BackgroundEffectsConfig } from '../../../src/app/background/types'
 import * as music from '../../../src/app/music/record-control';
 
 const config: BackgroundEffectsConfig = {
+  startrail: { enabled: false, durationMs: 650, angleDeg: 18 },
   starfield: {
     enabled: true,
     starDensity: 7200,
@@ -32,6 +33,7 @@ function makeCanvas() {
     beginPath: vi.fn(),
     arc: vi.fn(),
     fill: vi.fn(),
+    stroke: vi.fn(),
     save: vi.fn(),
     restore: vi.fn(),
     lineTo: vi.fn(),
@@ -62,6 +64,61 @@ afterEach(() => {
   cleanup = undefined;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  delete document.documentElement.dataset.orbit;
+});
+
+function startTrail(orbit: string) {
+  document.documentElement.dataset.orbit = orbit;
+  document.dispatchEvent(new Event('astro:after-swap'));
+}
+
+function initTrail() {
+  vi.spyOn(Math, 'random').mockReturnValue(0.5);
+  const stars = makeCanvas();
+  cleanup = initStarfield(makeCanvas().canvas, stars.canvas, {
+    ...config,
+    starfield: { ...config.starfield, starDensity: window.innerWidth * window.innerHeight },
+    startrail: { ...config.startrail, enabled: true },
+    meteor: { ...config.meteor, enabled: false },
+  });
+  frame(0);
+  stars.ctx.arc.mockClear();
+  return stars;
+}
+
+it.each([['left', 1000, 800], ['right', 400, 900]] as const)('rotates %s at %s × %s and preserves the endpoint', (orbit, width, height) => {
+  vi.stubGlobal('innerWidth', width);
+  vi.stubGlobal('innerHeight', height);
+  const stars = initTrail();
+  const centerX = orbit === 'left' ? 0 : window.innerWidth;
+  const direction = orbit === 'left' ? -1 : 1;
+  const originalX = window.innerWidth / 2;
+  const originalY = window.innerHeight / 2;
+  startTrail(orbit);
+  frame(325);
+  const arcs = stars.ctx.arc.mock.calls.filter(args => args[0] === centerX);
+  expect(arcs.length).toBeGreaterThan(0);
+  expect(arcs.every(args => args[5] === (orbit === 'left'))).toBe(true);
+  stars.ctx.arc.mockClear();
+  frame(650);
+  const endpoint = stars.ctx.arc.mock.calls[0].slice(0, 2);
+  const angle = direction * Math.PI / 10;
+  expect(endpoint[0]).toBeCloseTo(centerX + (originalX - centerX) * Math.cos(angle) - (originalY - height) * Math.sin(angle));
+  expect(endpoint[1]).toBeCloseTo(height + (originalX - centerX) * Math.sin(angle) + (originalY - height) * Math.cos(angle));
+  stars.ctx.arc.mockClear();
+  frame(700);
+  expect(stars.ctx.arc.mock.calls[0].slice(0, 2)).toEqual(endpoint);
+});
+
+it('restarts from current positions on rapid swaps without a jump', () => {
+  const stars = initTrail();
+  startTrail('left');
+  frame(200);
+  const current = stars.ctx.arc.mock.calls.at(-1)!.slice(0, 2);
+  startTrail('right');
+  stars.ctx.arc.mockClear();
+  frame(200);
+  expect(stars.ctx.arc.mock.calls.at(-1)!.slice(0, 2)).toEqual(current);
 });
 
 it('changes star sizes without moving the stars or reacting to the pointer', () => {
@@ -725,8 +782,8 @@ it('resizes both canvas layers and continues scheduling frames', () => {
   vi.stubGlobal('innerWidth', 390);
   vi.stubGlobal('devicePixelRatio', 3);
   window.dispatchEvent(new Event('resize'));
-  expect(sky.canvas.width).toBe(780);
-  expect(stars.canvas.width).toBe(780);
+  expect(sky.canvas.width).toBe(585);
+  expect(stars.canvas.width).toBe(585);
   expect(stars.ctx.arc).toHaveBeenCalled();
   const pending = vi.mocked(requestAnimationFrame).mock.calls.at(-1)?.[0];
   vi.mocked(requestAnimationFrame).mockClear();

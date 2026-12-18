@@ -1,9 +1,7 @@
 ---
-import { buildPrimaryNavModel } from './navigation';
-import { siteConfig } from '~/app/site';
+import { primaryNavigation } from './site';
 
 const currentRoutePath = Astro.url.pathname.replace(/\/+$/, '') || '/';
-const primaryNavigation = buildPrimaryNavModel(siteConfig.navigation);
 ---
 
 <header class="is-sticky" data-testid="primary-header" data-sticky="true">

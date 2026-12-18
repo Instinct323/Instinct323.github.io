@@ -36,8 +36,7 @@ export function resolveSiteImageConfig(config: unknown): SiteImageConfig {
     throw new Error('Missing or invalid image.quality (must be an integer in [1, 100])');
   }
 
-  const widths = source.widths;
-  const widthConfig = assertObject<SiteImageConfig['widths']>(widths, 'image.widths');
+  const widthConfig = assertObject<SiteImageConfig['widths']>(source.widths, 'image.widths');
 
   const dprScale = assertObject<SiteImageConfig['dprScale']>(source.dprScale, 'image.dprScale');
 

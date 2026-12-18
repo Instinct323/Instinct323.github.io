@@ -102,38 +102,6 @@ export function assertStrictlyIncreasingPositiveWidths(widths: unknown, key: str
   return validated;
 }
 
-function normalizeInferredWidths(inferredWidths: number[], key: string): number[] {
-  return assertPositiveIntegerArray(
-    Array.from(new Set(inferredWidths)).sort((a, b) => a - b),
-    `${key}.inferredWidths`,
-  );
-}
-
-/**
- * Filters candidates by `maxSelectableWidth`. Throws when every candidate
- * is larger than the bound, because no valid selection would exist.
- */
-function normalizeCandidateWidths(
-  candidateWidths: number[],
-  key: string,
-  maxSelectableWidth?: number,
-): number[] {
-  const normalizedCandidates = assertStrictlyIncreasingPositiveWidths(candidateWidths, key);
-
-  if (maxSelectableWidth === undefined) {
-    return normalizedCandidates;
-  }
-
-  const normalizedMax = assertPositiveScale(maxSelectableWidth, `${key}.maxSelectableWidth`);
-  const bounded = normalizedCandidates.filter((candidateWidth) => candidateWidth <= normalizedMax);
-
-  if (bounded.length > 0) {
-    return bounded;
-  }
-
-  throw new Error(`Invalid ${key}: no candidate width is <= maxSelectableWidth (${normalizedMax}).`);
-}
-
 /**
  * Selects one candidate bucket for the largest inferred width scaled by DPR.
  * Callers supply inferred display widths for their own media layout.
@@ -148,11 +116,27 @@ export function selectCandidateWidthsByPolicy(input: CandidateWidthPolicyInput):
   } = input;
 
   const normalizedScale = assertPositiveScale(dprScale, `${key}.dprScale`);
-  const normalizedCandidates = normalizeCandidateWidths(candidateWidths, key, maxSelectableWidth);
-  const normalizedInferred = normalizeInferredWidths(inferredWidths, key);
+  const normalizedCandidates = assertStrictlyIncreasingPositiveWidths(candidateWidths, key);
+  const normalizedMax = maxSelectableWidth === undefined
+    ? normalizedCandidates[normalizedCandidates.length - 1]
+    : assertPositiveScale(maxSelectableWidth, `${key}.maxSelectableWidth`);
+
+  if (normalizedCandidates[0] > normalizedMax) {
+    throw new Error(`Invalid ${key}: no candidate width is <= maxSelectableWidth (${normalizedMax}).`);
+  }
+
+  const normalizedInferred = assertPositiveIntegerArray(
+    Array.from(new Set(inferredWidths)).sort((a, b) => a - b),
+    `${key}.inferredWidths`,
+  );
   const targetWidth = Math.ceil(normalizedInferred[normalizedInferred.length - 1] * normalizedScale);
-  const selected = normalizedCandidates.find((width) => width >= targetWidth)
-    ?? normalizedCandidates[normalizedCandidates.length - 1];
+  let selected = normalizedCandidates[0];
+
+  for (const width of normalizedCandidates) {
+    if (width > normalizedMax) break;
+    selected = width;
+    if (width >= targetWidth) break;
+  }
 
   return [selected];
 }

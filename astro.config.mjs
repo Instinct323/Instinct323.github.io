@@ -62,6 +62,7 @@ function siteConfigReload() {
 export default defineConfig({
   site: readSiteConfig().metadata.siteUrl,
   output: 'static',
+  build: { inlineStylesheets: 'always' },
   publicDir: './content/pub-root',
   image: {
     service: {

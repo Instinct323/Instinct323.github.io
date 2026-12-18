@@ -11,9 +11,10 @@ export interface SiteNavModel {
   items: SiteNavItem[];
 }
 
-function buildNavItems(navigation: NavigationConfig): SiteNavItem[] {
-  return navigation.order.map((key) => {
-    const route = navigation.routes[key];
+/** Builds the primary navigation model from the configured route order. */
+export function buildPrimaryNavModel({ order, routes }: NavigationConfig): SiteNavModel {
+  const items = order.map((key) => {
+    const route = routes[key];
     if (!route) {
       throw new Error(`buildNavItems: key "${key}" not found in navigation.routes`);
     }
@@ -24,12 +25,5 @@ function buildNavItems(navigation: NavigationConfig): SiteNavItem[] {
       label: wordsToTitle([route.key]),
     };
   });
-}
-
-/** Builds the primary navigation model from the configured route order. */
-export function buildPrimaryNavModel(navigation: NavigationConfig): SiteNavModel {
-  return {
-    ariaLabel: 'Primary navigation',
-    items: buildNavItems(navigation),
-  };
+  return { ariaLabel: 'Primary navigation', items };
 }

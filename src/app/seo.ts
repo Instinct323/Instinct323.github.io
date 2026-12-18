@@ -16,25 +16,17 @@ export function resolveLayoutSeo(params: {
   siteUrl: URL;
   pathname: string;
 }): LayoutSeoData {
-  const { title, description, siteMetadata, siteUrl, pathname } = params;
-
-  const resolvedTitle =
-    title !== undefined
-      ? title
-      : assertString(siteMetadata.defaultTitle, 'siteMetadata.defaultTitle');
-  const resolvedDescription =
-    description !== undefined
-      ? description
-      : assertString(siteMetadata.defaultDescription, 'siteMetadata.defaultDescription');
-  const keyword = siteMetadata.keyword;
-  const canonicalUrl = new URL(pathname, siteUrl).toString();
-  const sitemapUrl = new URL('/sitemap-index.xml', siteUrl).toString();
+  const {
+    siteMetadata, siteUrl, pathname,
+    title = assertString(siteMetadata.defaultTitle, 'siteMetadata.defaultTitle'),
+    description = assertString(siteMetadata.defaultDescription, 'siteMetadata.defaultDescription'),
+  } = params;
 
   return {
-    resolvedTitle,
-    resolvedDescription,
-    keyword,
-    canonicalUrl,
-    sitemapUrl,
+    resolvedTitle: title,
+    resolvedDescription: description,
+    keyword: siteMetadata.keyword,
+    canonicalUrl: new URL(pathname, siteUrl).href,
+    sitemapUrl: new URL('/sitemap-index.xml', siteUrl).href,
   };
 }

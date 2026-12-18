@@ -131,7 +131,7 @@ function assertOnlyReferencedAttachments() {
 
 function readStylesheetBundles(routeHtml, route) {
   const hrefPattern = /<link\b[^>]*\brel=(['"])stylesheet\1[^>]*\bhref=(['"])([^'"]+)\2/gi;
-  const cssParts = [];
+  const cssParts = [...routeHtml.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map(match => match[1]);
   let match = hrefPattern.exec(routeHtml);
 
   while (match !== null) {
@@ -147,7 +147,7 @@ function readStylesheetBundles(routeHtml, route) {
     match = hrefPattern.exec(routeHtml);
   }
 
-  assert.ok(cssParts.length > 0, `Route ${route} should reference at least one built stylesheet`);
+  assert.ok(cssParts.some(css => css.includes('.site-shell')), `Route ${route} should include shell styles`);
   return cssParts.join('\n');
 }
 
@@ -310,6 +310,8 @@ function assertNativeMediaOutput(html, route, cfg) {
   assert.equal(images.length, expectedCount, `${route} must publish each image once as native HTML`);
   for (const [index, [, attrs]] of images.entries()) {
     const featured = route === '/' && index === 0;
+    const candidates = getAttribute(attrs, 'srcset').split(',').map(item => item.trim().split(/\s+/)[0]);
+    assert.equal(getAttribute(attrs, 'src'), candidates.at(-1), 'Reuse the largest responsive candidate as fallback');
     assert.ok(Number(getAttribute(attrs, 'width')) > 0 && Number(getAttribute(attrs, 'height')) > 0, 'Native images need intrinsic dimensions');
     assert.equal(getAttribute(attrs, 'loading'), featured ? 'eager' : 'lazy');
     assert.equal(getAttribute(attrs, 'decoding'), 'async');

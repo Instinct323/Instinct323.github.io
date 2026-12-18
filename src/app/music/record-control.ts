@@ -369,12 +369,8 @@ export function initRecordControl(root: ParentNode = document): void {
     context = undefined;
   });
 
-  const preloadMetadata = () => {
+  // Only resuming a track needs metadata before the first play request.
+  if ((readStoredTime(storageKey) ?? 0) > 0) {
     audio.preload = 'metadata';
-  };
-  if (document.readyState === 'complete' || (readStoredTime(storageKey) ?? 0) > 0) {
-    preloadMetadata();
-  } else {
-    window.addEventListener('load', preloadMetadata, { once: true });
   }
 }

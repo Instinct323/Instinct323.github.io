@@ -1,9 +1,59 @@
 // @vitest-environment jsdom
-import { expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { initOutletSwap } from '~/app/outlet';
 
-it('swaps only the outlet, synchronizes shell state and restores focus across visits', () => {
+const progress = document.createElement('div');
+beforeAll(() => {
+  progress.dataset.navigationProgress = '';
+  progress.style.visibility = 'hidden';
+  progress.getAnimations = () => [];
+  document.body.append(progress);
   initOutletSwap();
+});
+
+beforeEach(() => {
+  document.body.innerHTML = '<div class="site-stars"></div><div data-page-outlet></div>';
+  document.body.prepend(progress);
+  delete document.documentElement.dataset.outletTransition;
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false })));
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+function prepareVisit(localTransition?: string) {
+  const next = document.implementation.createHTMLDocument();
+  if (localTransition) next.body.dataset.localTransition = localTransition;
+  next.documentElement.dataset.starTrailEnabled = 'true';
+  next.documentElement.dataset.starTrailDuration = '1600';
+  const controller = new AbortController();
+  const event = Object.assign(new Event('astro:before-preparation'), {
+    from: new URL('https://example.org/first'),
+    to: new URL('https://example.org/second'),
+    newDocument: next,
+    signal: controller.signal,
+    loader: async () => {},
+  });
+  document.dispatchEvent(event);
+  return { controller, load: () => event.loader() };
+}
+
+function mockAnimation(outlet: HTMLElement, progress = 0) {
+  let finish!: () => void;
+  let reject!: (_reason: Error) => void;
+  const finished = new Promise<void>((resolve, rejectPromise) => {
+    finish = resolve;
+    reject = rejectPromise;
+  });
+  const animation = {
+    finished,
+    effect: { getComputedTiming: () => ({ progress }) },
+    cancel: vi.fn(() => reject(new DOMException('Canceled', 'AbortError'))),
+  };
+  outlet.animate = vi.fn(() => animation as unknown as Animation);
+  return { animation, finish };
+}
+
+it('swaps only the outlet, synchronizes shell state and restores focus across visits', () => {
   document.body.innerHTML = `
     <main class="site-shell">
       <nav data-primary-nav><a href="/" aria-current="page" class="is-active">Home</a></nav>
@@ -23,7 +73,11 @@ it('swaps only the outlet, synchronizes shell state and restores focus across vi
         <nav data-primary-nav><a href="/" data-active="false">Home</a></nav>
         <div data-page-outlet tabindex="-1">${shell}</div>
       </main>`;
-    const event = Object.assign(new Event('astro:before-swap'), { newDocument: next, swap: () => {} });
+    const event = Object.assign(new Event('astro:before-swap'), {
+      newDocument: next,
+      signal: new AbortController().signal,
+      swap: () => {},
+    });
     document.dispatchEvent(event);
     event.swap();
   }
@@ -43,4 +97,90 @@ it('swaps only the outlet, synchronizes shell state and restores focus across vi
   visit('blog');
   expect(document.activeElement).toBe(link);
   expect(body.querySelector('[data-page-outlet]')?.textContent).toBe('blog');
+});
+
+it('leaves transitions between matching local scopes to the page', async () => {
+  const outlet = document.querySelector<HTMLElement>('[data-page-outlet]')!;
+  outlet.dataset.localTransition = 'article';
+  outlet.animate = vi.fn();
+  await prepareVisit('article').load();
+  expect(outlet.animate).not.toHaveBeenCalled();
+});
+
+it('ends fast-load progress before fading out and fades in the replacement outlet', async () => {
+  const outgoing = document.querySelector<HTMLElement>('[data-page-outlet]')!;
+  const exit = mockAnimation(outgoing);
+  const visit = prepareVisit();
+  const loading = visit.load();
+  expect(progress.dataset.state).toBe('loading');
+  await vi.waitUntil(() => progress.dataset.state === undefined);
+
+  expect(outgoing.animate).toHaveBeenCalledWith(
+    [{ opacity: 1 }, { opacity: 0 }], expect.any(Object),
+  );
+  expect(document.documentElement.dataset.outletTransition).toBe('');
+  exit.finish();
+  await loading;
+
+  const incoming = document.createElement('div');
+  incoming.dataset.pageOutlet = '';
+  outgoing.replaceWith(incoming);
+  const entry = mockAnimation(incoming);
+  document.dispatchEvent(new Event('astro:after-swap'));
+  expect(incoming.animate).toHaveBeenCalledWith(
+    [{ opacity: 0 }, { opacity: 1 }], expect.any(Object),
+  );
+
+  entry.finish();
+  await entry.animation.finished;
+  expect(document.documentElement.hasAttribute('data-outlet-transition')).toBe(false);
+});
+
+it('cancels an aborted outgoing fade without blocking preparation or starting an incoming fade', async () => {
+  const outlet = document.querySelector<HTMLElement>('[data-page-outlet]')!;
+  const exit = mockAnimation(outlet);
+  const visit = prepareVisit();
+  const loading = visit.load();
+  await vi.waitUntil(() => document.documentElement.hasAttribute('data-outlet-transition'));
+
+  visit.controller.abort();
+  await loading;
+  expect(exit.animation.cancel).toHaveBeenCalledOnce();
+  expect(document.documentElement.hasAttribute('data-outlet-transition')).toBe(false);
+  document.dispatchEvent(new Event('astro:after-swap'));
+  expect(outlet.animate).toHaveBeenCalledOnce();
+});
+
+it('keeps an incoming fade on abort and starts the next navigation from its current opacity', async () => {
+  const outgoing = document.querySelector<HTMLElement>('[data-page-outlet]')!;
+  const exit = mockAnimation(outgoing);
+  const first = prepareVisit();
+  const loading = first.load();
+  await vi.waitUntil(() => document.documentElement.hasAttribute('data-outlet-transition'));
+  exit.finish();
+  await loading;
+
+  const incoming = document.createElement('div');
+  incoming.dataset.pageOutlet = '';
+  outgoing.replaceWith(incoming);
+  const entry = mockAnimation(incoming, 0.4);
+  document.dispatchEvent(new Event('astro:after-swap'));
+  first.controller.abort();
+  expect(entry.animation.cancel).not.toHaveBeenCalled();
+
+  const nextExit = mockAnimation(incoming);
+  const second = prepareVisit();
+  const nextLoading = second.load();
+  await vi.waitUntil(() => entry.animation.cancel.mock.calls.length > 0);
+  expect(entry.animation.cancel).toHaveBeenCalledOnce();
+  expect(incoming.animate).toHaveBeenCalledWith(
+    [{ opacity: 0.4 }, { opacity: 0 }], expect.any(Object),
+  );
+
+  await Promise.resolve();
+  expect(nextExit.animation.cancel).not.toHaveBeenCalled();
+  expect(document.documentElement.dataset.outletTransition).toBe('');
+  second.controller.abort();
+  await nextLoading;
+  expect(document.documentElement.hasAttribute('data-outlet-transition')).toBe(false);
 });
