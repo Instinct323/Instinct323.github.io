@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { initStarfield } from '../../../src/app/background/bootstrap';
+import { initStarfieldCore } from '../../../src/app/background/runtime';
 import type { BackgroundEffectsConfig } from '../../../src/app/background/types';
 import * as music from '../../../src/app/music/record-control';
 
@@ -46,12 +47,13 @@ function makeCanvas() {
 
 let frame: FrameRequestCallback;
 let cleanup: (() => void) | undefined;
+let trailController: ReturnType<typeof initStarfieldCore>;
 beforeEach(() => {
   const math = Object.create(Math) as Math;
   math.random = () => 0;
   vi.stubGlobal('Math', math);
 
-  vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   vi.stubGlobal('requestAnimationFrame', vi.fn((cb: FrameRequestCallback) => {
     frame = cb;
     return 1;
@@ -64,24 +66,24 @@ afterEach(() => {
   cleanup = undefined;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  delete document.documentElement.dataset.orbitTarget;
   document.body.innerHTML = '';
 });
 
 function startTrail(index: number) {
-  document.documentElement.dataset.orbitTarget = String(index);
-  document.dispatchEvent(new Event('astro:after-swap'));
+  trailController.rotateTo(index * Math.PI / 10, config.startrail.durationMs);
 }
 
-function initTrail() {
+function initTrail(initialAngle = 0) {
   vi.spyOn(Math, 'random').mockReturnValue(0.5);
   const stars = makeCanvas();
-  cleanup = initStarfield(makeCanvas().canvas, stars.canvas, {
+  const sky = makeCanvas();
+  trailController = initStarfieldCore(sky.canvas, stars.canvas, {
     ...config,
     starfield: { ...config.starfield, starDensity: window.innerWidth * window.innerHeight },
     startrail: { ...config.startrail, enabled: true },
     meteor: { ...config.meteor, enabled: false },
-  });
+  }, sky.ctx as unknown as CanvasRenderingContext2D, stars.ctx as unknown as CanvasRenderingContext2D, initialAngle);
+  cleanup = trailController.destroy;
   frame(0);
   stars.ctx.arc.mockClear();
   return stars;
@@ -90,10 +92,7 @@ function initTrail() {
 it.each([[1, 0, 1000, 800], [0, 1, 400, 900], [0, 3, 1000, 800]] as const)('rotates from index %s to %s at %s × %s and preserves the endpoint', (from, index, width, height) => {
   vi.stubGlobal('innerWidth', width);
   vi.stubGlobal('innerHeight', height);
-  document.body.innerHTML = `<nav data-primary-nav>
-    <a href="/" data-active="${from === 0}"></a><a href="/blog/" data-active="${from === 1}"></a>
-  </nav>`;
-  const stars = initTrail();
+  const stars = initTrail(from * Math.PI / 10);
   const centerX = window.innerWidth / 2;
   const originalX = window.innerWidth / 2;
   const originalY = window.innerHeight / 2;
@@ -142,11 +141,8 @@ it('returns to the original position after a completed forward and backward visi
   expect(stars.ctx.arc.mock.calls.at(-1)![1]).toBeCloseTo(window.innerHeight / 2);
 });
 
-it('starts from the active navigation phase on a direct nested-page load', () => {
-  document.body.innerHTML = `<nav data-primary-nav>
-    <a href="/" data-active="false"></a><a href="/blog/" data-active="true"></a>
-  </nav>`;
-  const stars = initTrail();
+it('starts from the supplied angle without reading navigation', () => {
+  const stars = initTrail(Math.PI / 10);
   startTrail(0);
   frame(325);
   const arc = stars.ctx.arc.mock.calls.find(args => args[0] === window.innerWidth / 2)!;
@@ -158,27 +154,16 @@ it('starts from the active navigation phase on a direct nested-page load', () =>
     .toBeCloseTo(window.innerWidth / 2 + window.innerHeight / 2 * Math.sin(angle));
 });
 
-it.each(['missing', 'reduced'] as const)('stops rotation when a swap is %s', (reason) => {
+it('stops rotation at its actual in-flight phase', () => {
   const stars = initTrail();
   startTrail(2);
   frame(200);
   const current = stars.ctx.arc.mock.calls.at(-1)!.slice(0, 2);
-  if (reason === 'missing') delete document.documentElement.dataset.orbitTarget;
-  if (reason === 'reduced') vi.stubGlobal('matchMedia', () => ({ matches: true }));
-  document.dispatchEvent(new Event('astro:after-swap'));
+  trailController.stopRotation();
   stars.ctx.arc.mockClear();
   frame(850);
   expect(stars.ctx.stroke).toHaveBeenCalled();
   expect(stars.ctx.arc.mock.calls.at(-1)!.slice(0, 2)).toEqual(current);
-});
-
-it('does not rotate when star trails are disabled', () => {
-  const stars = makeCanvas();
-  cleanup = initStarfield(makeCanvas().canvas, stars.canvas, config);
-  startTrail(2);
-  frame(0);
-  frame(650);
-  expect(stars.ctx.stroke).not.toHaveBeenCalled();
 });
 
 it('does not rotate when the requested phase is already reached', () => {
@@ -186,6 +171,17 @@ it('does not rotate when the requested phase is already reached', () => {
   startTrail(0);
   frame(325);
   expect(stars.ctx.stroke).not.toHaveBeenCalled();
+});
+
+it('uses the caller duration instead of the rendering configuration duration', () => {
+  const stars = initTrail();
+  trailController.rotateTo(Math.PI / 10, 2000);
+  frame(1000);
+  expect(stars.ctx.arc.mock.calls.at(-1)![0])
+    .toBeCloseTo(window.innerWidth / 2 + window.innerHeight / 2 * Math.sin(Math.PI / 20));
+  frame(2000);
+  expect(stars.ctx.arc.mock.calls.at(-1)![0])
+    .toBeCloseTo(window.innerWidth / 2 + window.innerHeight / 2 * Math.sin(Math.PI / 10));
 });
 
 it('adjusts DPR on trail start, cancellation and completion, not on intermediate frames', () => {
@@ -201,8 +197,7 @@ it('adjusts DPR on trail start, cancellation and completion, not on intermediate
   frame(200);
   expect(stars.ctx.setTransform).not.toHaveBeenCalled();
 
-  delete document.documentElement.dataset.orbitTarget;
-  document.dispatchEvent(new Event('astro:after-swap'));
+  trailController.stopRotation();
   frame(200);
   expect(stars.canvas.width).toBe(Math.floor(window.innerWidth * 1.5));
   expect(stars.ctx.setTransform).toHaveBeenCalledOnce();
@@ -218,7 +213,7 @@ it('adjusts DPR on trail start, cancellation and completion, not on intermediate
 it('changes star sizes without moving the stars or reacting to the pointer', () => {
   vi.spyOn(Math, 'random').mockReturnValue(0.25);
   const stars = makeCanvas();
-  cleanup = initStarfield(makeCanvas().canvas, stars.canvas, config);
+  cleanup = initStarfield(makeCanvas().canvas, stars.canvas, config).destroy;
   stars.ctx.arc.mockClear();
   frame(0);
   const first = stars.ctx.arc.mock.calls.slice();
@@ -236,7 +231,7 @@ it('shows a short meteor, clears its trail and schedules another one', () => {
   cleanup = initStarfield(sky.canvas, makeCanvas().canvas, {
     ...config,
     meteor: { ...config.meteor, sampleFreqHz: 0.2 },
-  });
+  }).destroy;
   vi.spyOn(Math, 'random').mockReturnValue(0.9999);
   frame(0);
   frame(1100);
@@ -258,7 +253,7 @@ it('shows a short meteor, clears its trail and schedules another one', () => {
 
 it('lets the previous trail finish when meteors start one second apart', () => {
   const sky = makeCanvas();
-  cleanup = initStarfield(sky.canvas, makeCanvas().canvas, config);
+  cleanup = initStarfield(sky.canvas, makeCanvas().canvas, config).destroy;
   vi.spyOn(Math, 'random').mockReturnValue(0);
   frame(0);
   frame(1200);
@@ -277,7 +272,7 @@ it('keeps stars twinkling when meteors are disabled', () => {
   cleanup = initStarfield(sky.canvas, stars.canvas, {
     ...config,
     meteor: { ...config.meteor, enabled: false },
-  });
+  }).destroy;
   frame(0);
   const first = stars.ctx.arc.mock.calls.slice();
   stars.ctx.arc.mockClear();
@@ -293,7 +288,7 @@ it.each([0, 0.5, 0.9999])('always generates at the configured sampling interval 
   cleanup = initStarfield(sky.canvas, makeCanvas().canvas, {
     ...config,
     meteor: { ...config.meteor, sampleFreqHz: 0.5, decayMs: [400, 400] },
-  });
+  }).destroy;
   vi.spyOn(Math, 'random').mockReturnValue(sample);
   frame(0);
   frame(1200);
@@ -311,7 +306,7 @@ it('never generates at probability 0, even when the random sample is 0', () => {
   cleanup = initStarfield(sky.canvas, makeCanvas().canvas, {
     ...config,
     meteor: { ...config.meteor, prob: 0 },
-  });
+  }).destroy;
   vi.spyOn(Math, 'random').mockReturnValue(0);
   frame(0);
   frame(1200);
@@ -330,7 +325,7 @@ it.each([
   cleanup = initStarfield(sky.canvas, makeCanvas().canvas, {
     ...config,
     meteor: { ...config.meteor, prob: 0.05 },
-  });
+  }).destroy;
   const random = vi.spyOn(Math, 'random').mockReturnValue(threshold);
   frame(0);
   frame(1200);
@@ -349,7 +344,7 @@ it('switches from silent playback to base probability on the first sample after 
   cleanup = initStarfield(sky.canvas, makeCanvas().canvas, {
     ...config,
     meteor: { ...config.meteor, prob: 0.05 },
-  });
+  }).destroy;
   const random = vi.spyOn(Math, 'random').mockReturnValue(0);
   frame(0);
   frame(1200);
@@ -366,7 +361,7 @@ it('continues sampling after misses and uses a strict probability threshold', ()
   cleanup = initStarfield(sky.canvas, makeCanvas().canvas, {
     ...config,
     meteor: { ...config.meteor, prob: 0.33 },
-  });
+  }).destroy;
   const random = vi.spyOn(Math, 'random').mockReturnValue(0.33);
   frame(0);
   frame(1200);
@@ -389,7 +384,7 @@ it.each([
   cleanup = initStarfield(sky.canvas, makeCanvas().canvas, {
     ...config,
     meteor: { ...config.meteor, sampleFreqHz, prob: 0 },
-  });
+  }).destroy;
   frame(0);
   frame(1199);
   expect(readEnergy).not.toHaveBeenCalled();
@@ -415,7 +410,7 @@ it.each([
   cleanup = initStarfield(sky.canvas, makeCanvas().canvas, {
     ...config,
     starfield: { ...config.starfield, lifetimeMs: [lifetimeMs, lifetimeMs], fadeRatio },
-  });
+  }).destroy;
   vi.spyOn(Math, 'random').mockReturnValue(0.5);
   frame(0);
   frame(1199);
@@ -438,7 +433,7 @@ it.each([
 it('excludes hidden time from the sampling clock', () => {
   const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
   const sky = makeCanvas();
-  cleanup = initStarfield(sky.canvas, makeCanvas().canvas, config);
+  cleanup = initStarfield(sky.canvas, makeCanvas().canvas, config).destroy;
   frame(0);
   frame(1000);
   hidden.mockReturnValue(true);
@@ -457,7 +452,7 @@ it('uses the configured lifetime for meteor motion and trail cleanup', () => {
   cleanup = initStarfield(sky.canvas, makeCanvas().canvas, {
     ...config,
     meteor: { ...config.meteor, sampleFreqHz: 0.2, decayMs: [2000, 2000] },
-  });
+  }).destroy;
   vi.spyOn(Math, 'random').mockReturnValue(0.5).mockReturnValueOnce(0.5).mockReturnValueOnce(0.3);
   frame(0);
   frame(1200);
@@ -487,7 +482,7 @@ it.each([
       distanceRatio: [10 / Math.min(window.innerWidth, window.innerHeight), 100 / Math.min(window.innerWidth, window.innerHeight)],
       speed: [200, 200], decayMs: [2000, 2000],
     },
-  });
+  }).destroy;
   vi.spyOn(Math, 'random').mockReturnValue(sample)
     .mockReturnValueOnce(0.7).mockReturnValueOnce(0.6);
   frame(0);
@@ -567,7 +562,7 @@ it.each([
       ...config.meteor, sampleFreqHz: 0.2, distanceRatio: [min, max],
       speed: [10000, 10000], decayMs: [2000, 2000],
     },
-  });
+  }).destroy;
   vi.spyOn(Math, 'random').mockReturnValue(sample);
   frame(0);
   frame(1200);
@@ -587,7 +582,7 @@ it('samples distance independently for each meteor without changing existing end
       ...config.meteor, distanceRatio: [0.1, 0.3],
       speed: [10000, 10000], decayMs: [3000, 3000],
     },
-  });
+  }).destroy;
   const random = vi.spyOn(Math, 'random').mockReturnValue(0);
   frame(0);
   frame(1200);
@@ -616,7 +611,7 @@ it('uses resized dimensions for new meteors without changing existing endpoints'
       ...config.meteor, distanceRatio: [0.1, 0.3],
       speed: [10000, 10000], decayMs: [3000, 3000],
     },
-  });
+  }).destroy;
   vi.spyOn(Math, 'random').mockReturnValue(0.5);
   frame(0);
   frame(1200);
@@ -647,7 +642,7 @@ it('allows a meteor to decay before reaching its fixed endpoint', () => {
       distanceRatio: [500 / Math.min(window.innerWidth, window.innerHeight), 500 / Math.min(window.innerWidth, window.innerHeight)],
       speed: [200, 200], decayMs: [1000, 1000],
     },
-  });
+  }).destroy;
   vi.spyOn(Math, 'random').mockReturnValue(0.5);
   frame(0);
   frame(1200);
@@ -673,7 +668,7 @@ it.each([
       distanceRatio: [1500 / Math.min(window.innerWidth, window.innerHeight), 1500 / Math.min(window.innerWidth, window.innerHeight)],
       speed: [speed, speed], decayMs: [decayMs, decayMs],
     },
-  });
+  }).destroy;
   vi.spyOn(Math, 'random').mockReturnValue(0.5);
   frame(0);
   frame(1200);
@@ -708,7 +703,7 @@ it('samples speed and decay independently once for each meteor and expires out o
       ...config.meteor, sampleFreqHz: 2,
       speed: [200, 600], decayMs: [400, 2000],
     },
-  });
+  }).destroy;
   const random = vi.spyOn(Math, 'random').mockReturnValue(0.5)
     .mockReturnValueOnce(0.5).mockReturnValueOnce(0.4).mockReturnValueOnce(0.5)
     .mockReturnValueOnce(0).mockReturnValueOnce(0.75).mockReturnValueOnce(0.5);
@@ -739,7 +734,7 @@ it.each([
   [0.5, 0.5],
 ])('starts meteors across the whole viewport at (%s, %s)', (x, y) => {
   const sky = makeCanvas();
-  cleanup = initStarfield(sky.canvas, makeCanvas().canvas, config);
+  cleanup = initStarfield(sky.canvas, makeCanvas().canvas, config).destroy;
   vi.spyOn(Math, 'random').mockReturnValue(0.5).mockReturnValueOnce(x).mockReturnValueOnce(y);
   frame(0);
   frame(1200);
@@ -752,7 +747,7 @@ it.each([0, 0.25, 0.5, 0.75])('gives sporadic meteors independent full-circle an
   const sky = makeCanvas();
   cleanup = initStarfield(sky.canvas, makeCanvas().canvas, {
     ...config, meteor: { ...config.meteor, showerRatio: 0 },
-  });
+  }).destroy;
   vi.spyOn(Math, 'random').mockReturnValue(0.5)
     .mockReturnValueOnce(0.5).mockReturnValueOnce(0.3)
     .mockReturnValueOnce(0).mockReturnValueOnce(angle);
@@ -775,7 +770,7 @@ it.each([
   vi.stubGlobal('innerWidth', 390);
   vi.stubGlobal('innerHeight', 844);
   const sky = makeCanvas();
-  cleanup = initStarfield(sky.canvas, makeCanvas().canvas, config);
+  cleanup = initStarfield(sky.canvas, makeCanvas().canvas, config).destroy;
   vi.spyOn(Math, 'random').mockReturnValue(0.5)
     .mockReturnValueOnce(x).mockReturnValueOnce(y);
   frame(0);
@@ -799,7 +794,7 @@ it.each([0.8499, 0.85])('uses a strict showerRatio threshold with sample %s', (s
   const sky = makeCanvas();
   cleanup = initStarfield(sky.canvas, makeCanvas().canvas, {
     ...config, meteor: { ...config.meteor, showerRatio: 0.85 },
-  });
+  }).destroy;
   vi.spyOn(Math, 'random').mockReturnValue(0.5)
     .mockReturnValueOnce(0.5).mockReturnValueOnce(0.5).mockReturnValueOnce(sample)
     .mockReturnValueOnce(0);
@@ -814,7 +809,7 @@ it.each([0.8499, 0.85])('uses a strict showerRatio threshold with sample %s', (s
 
 it.each([0, 0.01, 0.1, 0.7])('anchors shower trails at their origin near the radiant at offset %s without slowing motion', (offset) => {
   const sky = makeCanvas();
-  cleanup = initStarfield(sky.canvas, makeCanvas().canvas, config);
+  cleanup = initStarfield(sky.canvas, makeCanvas().canvas, config).destroy;
   vi.spyOn(Math, 'random').mockReturnValue(0.5)
     .mockReturnValueOnce(0.5).mockReturnValueOnce(0.2 + offset);
   frame(0);
@@ -839,7 +834,7 @@ it.each([
   const sky = makeCanvas();
   cleanup = initStarfield(sky.canvas, makeCanvas().canvas, {
     ...config, meteor: { ...config.meteor, radiant: { x: -0.5, y: 1.5 } },
-  });
+  }).destroy;
   vi.spyOn(Math, 'random').mockReturnValue(0.5);
   frame(0);
   frame(1200);
@@ -852,7 +847,7 @@ it.each([
 
 it('uses the resized viewport for newly spawned shower members', () => {
   const sky = makeCanvas();
-  cleanup = initStarfield(sky.canvas, makeCanvas().canvas, config);
+  cleanup = initStarfield(sky.canvas, makeCanvas().canvas, config).destroy;
   vi.stubGlobal('innerWidth', 600);
   vi.stubGlobal('innerHeight', 900);
   window.dispatchEvent(new Event('resize'));
@@ -872,7 +867,7 @@ it('uses the resized viewport for newly spawned shower members', () => {
 it('resizes both canvas layers and continues scheduling frames', () => {
   const sky = makeCanvas();
   const stars = makeCanvas();
-  cleanup = initStarfield(sky.canvas, stars.canvas, config);
+  cleanup = initStarfield(sky.canvas, stars.canvas, config).destroy;
   vi.stubGlobal('innerWidth', 390);
   vi.stubGlobal('devicePixelRatio', 3);
   window.dispatchEvent(new Event('resize'));
@@ -892,7 +887,7 @@ it.each([3600, 7200, 14400])('uses CSS area per star %s independently of DPR', (
   const stars = makeCanvas();
   cleanup = initStarfield(makeCanvas().canvas, stars.canvas, {
     ...config, starfield: { ...config.starfield, starDensity },
-  });
+  }).destroy;
   expect(stars.ctx.arc).toHaveBeenCalledTimes(Math.ceil(720 * 400 / starDensity));
 });
 
@@ -912,7 +907,7 @@ it.each([
       lifetimeMs: [1000, 1000], fadeRatio,
     },
     meteor: { ...config.meteor, enabled: false },
-  });
+  }).destroy;
   frame(0);
   frame(time);
   expect(alphas.at(-1)).toBeCloseTo(pulse);
@@ -939,7 +934,7 @@ it('renews only expired stars with fresh positions, sizes and lifetimes', () => 
       lifetimeMs: [1000, 3000],
     },
     meteor: { ...config.meteor, enabled: false },
-  });
+  }).destroy;
   expect(alphas.slice(-2)).toEqual([expect.closeTo(0), expect.closeTo(0.125)]);
   frame(0);
   frame(500);
@@ -975,7 +970,7 @@ it('fades through transparency on renewal and skips missed lifetimes after a del
       lifetimeMs: [1000, 1000],
     },
     meteor: { ...config.meteor, enabled: false },
-  });
+  }).destroy;
   frame(0);
   frame(999);
   expect(alphas.at(-1)).toBeLessThan(0.000001);
@@ -1008,7 +1003,7 @@ it('excludes hidden time from star renewal and starts resized stars at the curre
       lifetimeMs: [1000, 1000],
     },
     meteor: { ...config.meteor, enabled: false },
-  });
+  }).destroy;
   frame(0);
   frame(999);
   hidden.mockReturnValue(true);
@@ -1041,7 +1036,7 @@ it('pauses active meteor motion, lifetime and star phase while hidden', () => {
   const stars = makeCanvas();
   cleanup = initStarfield(sky.canvas, stars.canvas, {
     ...config, meteor: { ...config.meteor, sampleFreqHz: 0.2 },
-  });
+  }).destroy;
   frame(0);
   frame(1200);
   frame(1500);
@@ -1064,7 +1059,7 @@ it('pauses active meteor motion, lifetime and star phase while hidden', () => {
 
 it('pauses while hidden, resumes once and releases animation listeners', () => {
   const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
-  const stop = initStarfield(makeCanvas().canvas, makeCanvas().canvas, config);
+  const stop = initStarfield(makeCanvas().canvas, makeCanvas().canvas, config).destroy;
   hidden.mockReturnValue(true);
   document.dispatchEvent(new Event('visibilitychange'));
   expect(cancelAnimationFrame).toHaveBeenCalled();

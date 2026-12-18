@@ -11,20 +11,34 @@ const {
 const { starfield, startrail, meteor } = siteConfig.effects;
 ---
 
+<script is:inline>
+  (() => {
+    if (document.querySelector('.site-frame')) return;
+    // Mark a cold arrival before the parser reaches the full-size image.
+    if (document.referrer && new URL(document.referrer).origin === location.origin) return;
+    if (performance.getEntriesByType('navigation')[0]?.type === 'back_forward') return;
+    document.documentElement.dataset.backgroundPreview = 'true';
+  })();
+</script>
+
 <div
   class="site-frame"
   aria-hidden="true"
 >
-  <div class="site-background">
-    <div
-      class="site-background-variant site-background-mobile"
-      style={`--page-bg-url: url('${backgroundMobile.src}'); --page-bg-preview: url('${backgroundMobilePreview}')`}
-    ></div>
-    <div
-      class="site-background-variant site-background-desktop"
-      style={`--page-bg-url: url('${backgroundDesktop.src}'); --page-bg-preview: url('${backgroundDesktopPreview}')`}
-    ></div>
-  </div>
+  <picture
+    class="site-background"
+    style={`--page-bg-preview-mobile: url('${backgroundMobilePreview}'); --page-bg-preview-desktop: url('${backgroundDesktopPreview}')`}
+  >
+    <source media="(min-width: 768px)" srcset={backgroundDesktop.src} />
+    <img
+      class="site-background-image"
+      src={backgroundMobile.src}
+      alt=""
+      decoding="async"
+      loading="eager"
+      fetchpriority="low"
+    />
+  </picture>
 </div>
 <canvas
   class="site-stars"
@@ -33,3 +47,51 @@ const { starfield, startrail, meteor } = siteConfig.effects;
   aria-hidden="true"
 ></canvas>
 <canvas class="site-stars-background" aria-hidden="true"></canvas>
+
+<script>
+  const frame = document.querySelector<HTMLElement>('.site-frame')!;
+  const image = frame.querySelector<HTMLImageElement>('.site-background-image')!;
+  const desktop = frame.querySelector<HTMLSourceElement>('source')!;
+  const desktopQuery = window.matchMedia(desktop.media);
+  const desktopUrl = new URL(desktop.srcset, document.baseURI).href;
+  const mobileUrl = image.src;
+  let request = 0;
+
+  if (document.documentElement.hasAttribute('data-background-preview')) {
+    frame.dataset.backgroundPreview = 'true';
+  }
+
+  function showPreview() {
+    request++;
+    frame.dataset.backgroundPreview = 'true';
+    delete image.dataset.backgroundReady;
+  }
+
+  function revealBackground() {
+    const expectedUrl = desktopQuery.matches ? desktopUrl : mobileUrl;
+    // A media change can fire before <picture> updates currentSrc.
+    if (image.currentSrc !== expectedUrl) return;
+    const currentRequest = ++request;
+    void image.decode().then(() => {
+      if (currentRequest === request && image.currentSrc === expectedUrl) {
+        image.dataset.backgroundReady = 'true';
+      }
+    }).catch(() => {
+      if (currentRequest !== request) return;
+      showPreview();
+    });
+  }
+
+  image.addEventListener('load', revealBackground);
+  image.addEventListener('error', showPreview);
+  desktopQuery.addEventListener('change', () => {
+    showPreview();
+    revealBackground();
+  });
+
+  // Cached images may finish before this component's module executes.
+  if (image.complete) {
+    if (image.naturalWidth > 0) revealBackground();
+    else showPreview();
+  }
+</script>

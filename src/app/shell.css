@@ -37,38 +37,32 @@ img {
   overflow: hidden;
 }
 
-.site-background-variant,
-.site-background-variant::before,
-.site-background-variant::after {
+.site-background::before,
+.site-background-image {
   position: absolute;
   inset: 0;
 }
 
-.site-background-variant::before,
-.site-background-variant::after {
+.site-background::before {
   content: '';
   background-position: var(--page-bg-position);
   background-repeat: no-repeat;
   background-size: var(--page-bg-size);
-}
-
-.site-background-variant::before {
-  background-image: var(--page-bg-preview);
+  background-image: var(--page-bg-preview-mobile);
   filter: blur(30px);
 }
 
-.site-background-variant::after {
-  background-image: var(--page-bg-url);
+.site-background-image {
+  width: 100%;
+  height: 100%;
+  object-fit: var(--page-bg-size);
+  object-position: var(--page-bg-position);
   transition: opacity 800ms ease;
 }
 
-:is(html[data-background-preview], .site-frame[data-background-preview]) .site-background-variant:not([data-background-ready])::after {
-  background-image: none;
+:is(html[data-background-preview], .site-frame[data-background-preview]) .site-background-image:not([data-background-ready]) {
   opacity: 0;
-}
-
-.site-background-desktop {
-  display: none;
+  transition: none;
 }
 
 .site-stars-background,
@@ -83,12 +77,8 @@ img {
 }
 
 @media (min-width: 768px) {
-  .site-background-mobile {
-    display: none;
-  }
-
-  .site-background-desktop {
-    display: block;
+  .site-background::before {
+    background-image: var(--page-bg-preview-desktop);
   }
 }
 
@@ -139,7 +129,7 @@ html[data-outlet-transition] [data-page-outlet] {
   transition: opacity var(--motion-duration-lg) var(--motion-ease-smooth);
 }
 
-.site-shell[data-shell='home'] > .page-stage::before {
+html[data-shell='home'] .site-shell > .page-stage::before {
   opacity: 1;
 }
 
@@ -219,7 +209,7 @@ html[data-outlet-transition] [data-page-outlet] {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .site-background-variant::after,
+  .site-background-image,
   .page-stage::before {
     transition: none;
   }

@@ -2,7 +2,6 @@ import type { BackgroundEffectsConfig, MeteorEffectConfig, StarfieldEffectConfig
 import { readBassIntensity } from '../music/record-control';
 import { DPR_CAP, randomRange } from './utils';
 import { drawStarPoint, starPulse, starRadius } from '../../shared/utils';
-import { activeNavigationIndex } from '../navigation';
 
 interface Star {
   x: number;
@@ -36,7 +35,7 @@ interface StarfieldState {
   height: number;
   dpr: number;
   phase: number;
-  trail: { start: number; centerX: number; from: number; target: number; angle: number } | null;
+  trail: { start: number; durationMs: number; centerX: number; from: number; target: number; angle: number } | null;
 }
 
 export interface StarfieldContext {
@@ -112,7 +111,7 @@ function drawStars(
 function advanceStarTrail(state: StarfieldState, config: BackgroundEffectsConfig): number {
   const trail = state.trail;
   if (!trail) return 0;
-  const progress = Math.min((state.elapsed - trail.start) / config.startrail.durationMs, 1);
+  const progress = Math.min((state.elapsed - trail.start) / trail.durationMs, 1);
   const angle = (trail.target - trail.from)
     * (1 - Math.cos(Math.PI * progress)) / 2;
   const delta = angle - trail.angle;
@@ -206,7 +205,7 @@ function drawMeteors(state: StarfieldState, ctx: CanvasRenderingContext2D): void
 
 /**
  * Renders independently renewing, twinkling stars and occasional meteors.
- * The returned teardown cancels animation and removes lifecycle listeners.
+ * The controller accepts angles in radians and owns drawing lifecycle only.
  */
 export function initStarfieldCore(
   backgroundCanvas: HTMLCanvasElement,
@@ -214,7 +213,8 @@ export function initStarfieldCore(
   config: BackgroundEffectsConfig,
   ctxBg: CanvasRenderingContext2D,
   ctxSt: CanvasRenderingContext2D,
-): () => void {
+  initialAngle: number,
+): { rotateTo(_angle: number, _durationMs: number): void; stopRotation(): void; destroy(): void } {
   const state: StarfieldState = {
     stars: [],
     meteors: [],
@@ -227,7 +227,7 @@ export function initStarfieldCore(
     height: 0,
     dpr: 0,
     trail: null,
-    phase: Math.max(activeNavigationIndex(document), 0) * config.startrail.angleDeg * Math.PI / 180,
+    phase: initialAngle,
   };
   let trailResizePending = false;
   const resizeCanvas = (): void => {
@@ -289,16 +289,16 @@ export function initStarfieldCore(
     drawStars(state, ctxSt, config.starfield, 0);
     drawMeteors(state, ctxBg);
   };
-  const handleSwap = (): void => {
-    const targetIndex = document.documentElement.dataset.orbitTarget;
+  const stopRotation = (): void => {
     trailResizePending ||= state.trail !== null;
     state.trail = null;
-    if (!config.startrail.enabled || targetIndex === undefined
-      || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const target = Number(targetIndex) * config.startrail.angleDeg * Math.PI / 180;
+  };
+  const rotateTo = (target: number, durationMs: number): void => {
+    stopRotation();
     if (target === state.phase) return;
     state.trail = {
       start: state.elapsed,
+      durationMs,
       centerX: state.width / 2,
       from: state.phase,
       target,
@@ -321,12 +321,14 @@ export function initStarfieldCore(
   }
   window.addEventListener('resize', handleResize);
   document.addEventListener('visibilitychange', handleVisibilityChange);
-  document.addEventListener('astro:after-swap', handleSwap);
 
-  return () => {
-    if (state.rafId) cancelAnimationFrame(state.rafId);
-    window.removeEventListener('resize', handleResize);
-    document.removeEventListener('visibilitychange', handleVisibilityChange);
-    document.removeEventListener('astro:after-swap', handleSwap);
+  return {
+    rotateTo,
+    stopRotation,
+    destroy() {
+      if (state.rafId) cancelAnimationFrame(state.rafId);
+      window.removeEventListener('resize', handleResize);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    },
   };
 }

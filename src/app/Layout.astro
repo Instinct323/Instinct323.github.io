@@ -33,7 +33,6 @@ const {
   needsKatex = false,
 } = Astro.props;
 
-const { starfield, startrail } = siteConfig.effects;
 const { resolvedTitle, resolvedDescription, ...seo } = resolveLayoutSeo({
   title, description, siteMetadata: siteConfig.metadata, siteUrl, pathname: Astro.url.pathname,
 });
@@ -41,11 +40,7 @@ const { resolvedTitle, resolvedDescription, ...seo } = resolveLayoutSeo({
 ---
 
 <!doctype html>
-<html
-  lang="en"
-  data-star-trail-enabled={String(starfield.enabled && startrail.enabled)}
-  data-star-trail-duration={startrail.durationMs}
->
+<html lang="en" data-shell={shell} style={buildShellStyle(shell, contentWidth)}>
   <head>
     <LayoutHead
       generator={Astro.generator}
@@ -58,60 +53,15 @@ const { resolvedTitle, resolvedDescription, ...seo } = resolveLayoutSeo({
     />
     <ClientRouter fallback="swap" />
     <slot name="head" />
-    <script is:inline>
-      (() => {
-        if (document.querySelector('.site-frame')?.hasAttribute('data-background-preview')) return;
-        // Keep the shared background visible instead of replaying the cold-load fade.
-        if (document.referrer && new URL(document.referrer).origin === location.origin) return;
-        if (performance.getEntriesByType('navigation')[0]?.type === 'back_forward') return;
-
-        document.documentElement.dataset.backgroundPreview = 'true';
-
-        const initializeBackground = () => {
-          const backgroundFrame = document.querySelector('.site-frame');
-          const desktopQuery = window.matchMedia('(min-width: 768px)');
-          backgroundFrame.dataset.backgroundPreview = 'true';
-
-          for (const layer of backgroundFrame.querySelectorAll('.site-background-variant')) {
-            const loadBackground = () => {
-              const image = new Image();
-              image.decoding = 'async';
-              image.fetchPriority = 'low';
-              image.src = layer.style.getPropertyValue('--page-bg-url').trim().match(/^url\((["']?)(.*?)\1\)$/)[2];
-              void image.decode().then(() => {
-                layer.dataset.backgroundReady = 'true';
-              }).catch(() => {
-                // Keep the image-derived preview if loading or decoding fails.
-              });
-            };
-
-            if (layer.matches('.site-background-desktop') === desktopQuery.matches) {
-              loadBackground();
-            } else {
-              desktopQuery.addEventListener('change', loadBackground, { once: true });
-            }
-          }
-        };
-
-        if (document.readyState === 'loading') {
-          document.addEventListener('readystatechange', initializeBackground, { once: true });
-        } else {
-          initializeBackground();
-        }
-      })();
-    </script>
   </head>
-  <body data-shell={shell} style={buildShellStyle(shell, contentWidth)}>
+  <body>
     <div
       class="navigation-progress"
       data-navigation-progress
       aria-hidden="true"
-      transition:persist="navigation-progress"
-      transition:name="navigation-progress"
-      transition:animate="none"
     />
     <Background />
-    <main class="site-shell" data-shell={shell} data-testid="site-shell">
+    <main class="site-shell" data-testid="site-shell">
       <Header />
       <div class="page-stage">
         <div data-page-outlet tabindex="-1">
@@ -126,9 +76,9 @@ const { resolvedTitle, resolvedDescription, ...seo } = resolveLayoutSeo({
       import { initRecordControl } from './music/record-control';
       import { initOutletSwap } from './outlet';
 
-      initStarfieldFromDocument();
+      const getMotion = initStarfieldFromDocument();
       initRecordControl();
-      initOutletSwap();
+      initOutletSwap(getMotion);
     </script>
   </body>
 </html>

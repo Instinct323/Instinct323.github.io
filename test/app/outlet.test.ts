@@ -3,20 +3,24 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { initOutletSwap } from '~/app/outlet';
 
 const progress = document.createElement('div');
+const moveTo = vi.fn();
+let motion: { durationMs: number; moveTo: typeof moveTo } | undefined;
 beforeAll(() => {
   progress.dataset.navigationProgress = '';
   progress.style.visibility = 'hidden';
   progress.getAnimations = () => [];
   document.body.append(progress);
-  initOutletSwap();
+  initOutletSwap(() => motion);
 });
 
 beforeEach(() => {
-  document.body.innerHTML = '<div class="site-stars"></div><div data-page-outlet></div>';
+  document.body.innerHTML = '<div data-page-outlet></div>';
   document.body.prepend(progress);
   delete document.documentElement.dataset.outletTransition;
-  delete document.documentElement.dataset.orbitTarget;
-  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false })));
+  delete document.documentElement.dataset.shell;
+  document.documentElement.removeAttribute('style');
+  motion = { durationMs: 1600, moveTo };
+  moveTo.mockClear();
 });
 
 afterEach(() => vi.unstubAllGlobals());
@@ -24,8 +28,6 @@ afterEach(() => vi.unstubAllGlobals());
 function prepareVisit(localTransition?: string) {
   const next = document.implementation.createHTMLDocument();
   if (localTransition) next.body.dataset.localTransition = localTransition;
-  next.documentElement.dataset.starTrailEnabled = 'true';
-  next.documentElement.dataset.starTrailDuration = '1600';
   const controller = new AbortController();
   const event = Object.assign(new Event('astro:before-preparation'), {
     from: new URL('https://example.org/first'),
@@ -57,7 +59,7 @@ function mockAnimation(outlet: HTMLElement, progress = 0) {
 it('swaps only the outlet, synchronizes shell state and restores focus across visits', () => {
   document.body.innerHTML = `
     <main class="site-shell">
-      <nav data-primary-nav><a href="/" aria-current="page" class="is-active">Home</a></nav>
+      <nav data-primary-nav data-active-index="0"><a href="/" aria-current="page" class="is-active">Home</a></nav>
       <div data-page-outlet><button>Open</button></div>
     </main>
     <audio></audio><div class="astro-route-announcer"></div>`;
@@ -68,10 +70,11 @@ it('swaps only the outlet, synchronizes shell state and restores focus across vi
 
   function visit(shell: string) {
     const next = document.implementation.createHTMLDocument(shell);
-    next.body.dataset.shell = shell;
+    next.documentElement.dataset.shell = shell;
+    next.documentElement.style.setProperty('--shell-width', shell === 'about' ? '60rem' : '70rem');
     next.body.innerHTML = `
-      <main class="site-shell" data-shell="${shell}">
-        <nav data-primary-nav><a href="/" data-active="false">Home</a></nav>
+      <main class="site-shell">
+        <nav data-primary-nav data-active-index="-1"><a href="/" data-active="false">Home</a></nav>
         <div data-page-outlet tabindex="-1">${shell}</div>
       </main>`;
     const event = Object.assign(new Event('astro:before-swap'), {
@@ -86,16 +89,21 @@ it('swaps only the outlet, synchronizes shell state and restores focus across vi
   visit('about');
   expect(document.body).toBe(body);
   expect(body.querySelector('audio')).toBe(audio);
-  expect(body.dataset.shell).toBe('about');
-  expect(body.querySelector('main')?.dataset.shell).toBe('about');
+  expect(document.documentElement.dataset.shell).toBe('about');
+  expect(document.documentElement.style.getPropertyValue('--shell-width')).toBe('60rem');
+  expect(body.hasAttribute('data-shell')).toBe(false);
+  expect(body.querySelector('main')?.hasAttribute('data-shell')).toBe(false);
   expect(body.querySelector('.astro-route-announcer')).toBeNull();
   expect(link.classList.contains('is-active')).toBe(false);
   expect(link.hasAttribute('aria-current')).toBe(false);
   expect(link.dataset.active).toBe('false');
+  expect(body.querySelector('nav')?.dataset.activeIndex).toBe('-1');
   expect(document.activeElement).toBe(body.querySelector('[data-page-outlet]'));
 
   link.focus();
   visit('blog');
+  expect(document.documentElement.dataset.shell).toBe('blog');
+  expect(document.documentElement.style.getPropertyValue('--shell-width')).toBe('70rem');
   expect(document.activeElement).toBe(link);
   expect(body.querySelector('[data-page-outlet]')?.textContent).toBe('blog');
 });
@@ -109,28 +117,32 @@ it('leaves transitions between matching local scopes to the page', async () => {
 });
 
 it.each([
-  ['article', 'article', 'push', '', true],
-  ['article', 'article', 'replace', '', true],
-  ['article', 'article', 'traverse', '', false],
-  ['article', 'article', 'push', '#heading', false],
-  ['article', '', 'push', '', false],
-  ['', 'article', 'push', '', false],
-  ['', '', 'push', '', false],
-] as const)('preserves scroll only for local article navigation (%s → %s, %s, %s)',
-  (from, to, navigationType, hash, preserve) => {
-    const markup = (scope: string) => `<main class="site-shell">
-      <nav data-primary-nav></nav>
-      <div data-page-outlet ${scope ? `data-local-transition="${scope}"` : ''}></div>
+  ['article', 'article', 'push', '', true, true],
+  ['article', 'article', 'replace', '', true, true],
+  ['article', 'article', 'traverse', '', true, false],
+  ['article', 'article', 'push', '#heading', true, false],
+  ['article', '', 'push', '', false, false],
+  ['', 'article', 'push', '', true, false],
+  ['', '', 'push', '', false, false],
+  ['album', 'album', 'push', '', true, true],
+  ['article', 'album', 'push', '', true, false],
+  ['article', 'article', 'push', '', false, false],
+] as const)('preserves scroll only for opted-in local navigation (%s → %s, %s, %s, opt-in %s)',
+  (from, to, navigationType, hash, optIn, preserve) => {
+    const markup = (scope: string, enabled: boolean) => `<main class="site-shell">
+      <nav data-primary-nav data-active-index="-1"></nav>
+      <div data-page-outlet ${scope ? `data-local-transition="${scope}"` : ''}
+        ${enabled ? 'data-preserve-scroll' : ''}></div>
     </main>`;
-    document.body.innerHTML = markup(from);
+    document.body.innerHTML = markup(from, true);
     const next = document.implementation.createHTMLDocument();
-    next.body.innerHTML = markup(to);
+    next.body.innerHTML = markup(to, optIn);
     const scrollTo = vi.fn();
     vi.stubGlobal('scrollTo', scrollTo);
     vi.stubGlobal('scrollX', 12);
     vi.stubGlobal('scrollY', 480);
     // Scroll preservation must not depend on the visual effect being enabled.
-    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    motion = undefined;
     const event = Object.assign(new Event('astro:before-swap'), {
       newDocument: next, navigationType, to: new URL(`https://example.org/blog/next/${hash}`),
       signal: new AbortController().signal, swap: () => {},
@@ -152,51 +164,65 @@ it.each([
   });
 
 it.each([
-  [0, 2, '', false, true, '2'],
-  [2, 0, '', false, true, '0'],
-  [1, 1, '', false, true, undefined],
-  [-1, 2, '', false, true, undefined],
-  [0, -1, '', false, true, undefined],
-  [0, 2, 'article', false, true, undefined],
-  [0, 2, '', true, true, undefined],
-  [0, 2, '', false, false, undefined],
-] as const)('publishes only eligible configured navigation targets (%s → %s, local %s, reduced %s, enabled %s)',
-  (from, to, local, reduced, enabled, target) => {
+  [0, 2, '', 2],
+  [2, 0, '', 0],
+  [1, 1, '', undefined],
+  [-1, 2, '', undefined],
+  [0, -1, '', undefined],
+  [0, 2, 'article', undefined],
+  [-1, -1, '', undefined],
+] as const)('moves only after swap and stops previous motion without a target (%s → %s, local %s)',
+  (from, to, local, target) => {
     const markup = (active: number) => `<main class="site-shell">
-      <nav data-primary-nav>${['/', '/blog/', '/about/'].map((href, index) =>
-        `<a href="${href}" data-active="${index === active}"></a>`).join('')}</nav>
+      <nav data-primary-nav data-active-index="${active}"></nav>
       <div data-page-outlet ${local ? `data-local-transition="${local}"` : ''}></div>
-    </main><div class="site-stars"></div>`;
+    </main>`;
     document.body.innerHTML = markup(from);
     const next = document.implementation.createHTMLDocument();
     next.body.innerHTML = markup(to);
-    next.documentElement.dataset.starTrailEnabled = String(enabled);
-    vi.stubGlobal('matchMedia', () => ({ matches: reduced }));
-    // Root attributes from a fetched document must not replay an older target.
-    next.documentElement.dataset.orbitTarget = '99';
     const event = Object.assign(new Event('astro:before-swap'), {
       newDocument: next, signal: new AbortController().signal, swap: () => {},
       navigationType: 'push', to: new URL('https://example.org/blog/next/'),
     });
     document.dispatchEvent(event);
     event.swap();
-    expect(document.documentElement.dataset.orbitTarget).toBe(target);
+    expect(moveTo).not.toHaveBeenCalled();
+    document.dispatchEvent(new Event('astro:after-swap'));
+    expect(moveTo).toHaveBeenCalledExactlyOnceWith(target);
+    moveTo.mockClear();
+    document.dispatchEvent(new Event('astro:after-swap'));
+    expect(moveTo).toHaveBeenCalledExactlyOnceWith(undefined);
   });
 
-it('does not assign phases when the configured navigation order is empty', () => {
-  document.body.innerHTML = '<main class="site-shell"><nav data-primary-nav></nav><div data-page-outlet></div></main><div class="site-stars"></div>';
+it('does not replay a target when motion is unavailable at swap completion', () => {
+  document.body.innerHTML = '<nav data-primary-nav data-active-index="0"></nav><div data-page-outlet></div>';
   const next = document.implementation.createHTMLDocument();
-  next.body.innerHTML = document.body.innerHTML;
-  next.documentElement.dataset.starTrailEnabled = 'true';
+  next.body.innerHTML = '<nav data-primary-nav data-active-index="2"></nav><div data-page-outlet></div>';
   const event = Object.assign(new Event('astro:before-swap'), {
     newDocument: next, signal: new AbortController().signal, swap: () => {},
   });
   document.dispatchEvent(event);
   event.swap();
-  expect(document.documentElement.dataset.orbitTarget).toBeUndefined();
+  motion = undefined;
+  document.dispatchEvent(new Event('astro:after-swap'));
+  expect(moveTo).not.toHaveBeenCalled();
+  motion = { durationMs: 1600, moveTo };
+  document.dispatchEvent(new Event('astro:after-swap'));
+  expect(moveTo).toHaveBeenCalledExactlyOnceWith(undefined);
+});
+
+it('does not animate when the injected capability is unavailable', async () => {
+  motion = undefined;
+  const outlet = document.querySelector<HTMLElement>('[data-page-outlet]')!;
+  outlet.animate = vi.fn();
+  await prepareVisit().load();
+  document.dispatchEvent(new Event('astro:after-swap'));
+  expect(outlet.animate).not.toHaveBeenCalled();
+  expect(moveTo).not.toHaveBeenCalled();
 });
 
 it('ends fast-load progress before fading out and fades in the replacement outlet', async () => {
+  motion = { durationMs: 2400, moveTo };
   const outgoing = document.querySelector<HTMLElement>('[data-page-outlet]')!;
   const exit = mockAnimation(outgoing);
   const visit = prepareVisit();
@@ -205,7 +231,7 @@ it('ends fast-load progress before fading out and fades in the replacement outle
   await vi.waitUntil(() => progress.dataset.state === undefined);
 
   expect(outgoing.animate).toHaveBeenCalledWith(
-    [{ opacity: 1 }, { opacity: 0 }], expect.any(Object),
+    [{ opacity: 1 }, { opacity: 0 }], { duration: 750, easing: 'ease-in', fill: 'forwards' },
   );
   expect(document.documentElement.dataset.outletTransition).toBe('');
   exit.finish();
@@ -217,7 +243,7 @@ it('ends fast-load progress before fading out and fades in the replacement outle
   const entry = mockAnimation(incoming);
   document.dispatchEvent(new Event('astro:after-swap'));
   expect(incoming.animate).toHaveBeenCalledWith(
-    [{ opacity: 0 }, { opacity: 1 }], expect.any(Object),
+    [{ opacity: 0 }, { opacity: 1 }], { delay: 2100, duration: 750, easing: 'ease-out', fill: 'both' },
   );
 
   entry.finish();

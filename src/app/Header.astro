@@ -1,15 +1,13 @@
 ---
 import { primaryNavigation } from './site';
+import { matchPrimaryNavigation } from './navigation';
 
-const currentRoutePath = Astro.url.pathname.replace(/\/+$/, '') || '/';
+const navigation = matchPrimaryNavigation(Astro.url.pathname, primaryNavigation.items);
 ---
 
 <header class="is-sticky" data-testid="primary-header" data-sticky="true">
-  <nav class="header-nav" data-primary-nav aria-label={primaryNavigation.ariaLabel}>
-    {primaryNavigation.items.map(({ href, label, testId }) => {
-      const isCurrentPage = currentRoutePath === href;
-      const isActive = isCurrentPage || (href !== '/' && currentRoutePath.startsWith(`${href}/`));
-
+  <nav class="header-nav" data-primary-nav data-active-index={navigation.activeIndex} aria-label={primaryNavigation.ariaLabel}>
+    {navigation.items.map(({ href, label, testId, isCurrentPage, isActive }) => {
       return (
         <a
           href={href === '/' ? href : `${href}/`}
@@ -26,8 +24,11 @@ const currentRoutePath = Astro.url.pathname.replace(/\/+$/, '') || '/';
 </header>
 
 <script>
+  import { initPrimaryNavigation } from './navigation';
+
   // The header stays mounted across outlet swaps.
   const nav = document.querySelector<HTMLElement>('[data-primary-nav]')!;
+  initPrimaryNavigation(nav);
   const fitNavigation = () => {
     // Measure at the normal size, including the real labels, padding and gaps.
     nav.style.removeProperty('font-size');

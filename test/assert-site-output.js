@@ -221,6 +221,7 @@ function assertPrimaryNavigation(routeHtml, route, cfg) {
 
 function assertSharedShellOutput(routeHtml, route) {
   const document = JSDOM.fragment(routeHtml);
+  assert.equal(document.querySelectorAll('[data-shell]').length, 0, `Route ${route} shell name must be declared only on html`);
   for (const [name, content] of [
     ['astro-view-transitions-enabled', 'true'],
     ['astro-view-transitions-fallback', 'swap'],
@@ -248,19 +249,29 @@ function assertSharedShellOutput(routeHtml, route) {
     assert.equal(elements.length, 1, `Route ${route} needs one ${selector}`);
     assert.ok(!outlet.contains(elements[0]), `Route ${route} ${selector} must stay outside the outlet`);
   }
+
+  const backgrounds = document.querySelectorAll('.site-frame picture');
+  assert.equal(backgrounds.length, 1, `Route ${route} needs exactly one native background picture`);
+  const sources = backgrounds[0].querySelectorAll('source');
+  assert.equal(sources.length, 1, `Route ${route} background needs one desktop source`);
+  assert.equal(sources[0].getAttribute('media'), '(min-width: 768px)', `Route ${route} background source must target desktop`);
+  assert.ok(sources[0].getAttribute('srcset')?.trim(), `Route ${route} desktop background needs a source`);
+  const images = backgrounds[0].querySelectorAll('img');
+  assert.equal(images.length, 1, `Route ${route} background needs one fallback image`);
+  assert.ok(images[0].getAttribute('src')?.trim(), `Route ${route} background fallback needs a source`);
+  assert.equal(images[0].getAttribute('fetchpriority'), 'low', `Route ${route} background must use low fetch priority`);
+
+  return outlet;
 }
 
 
 function assertShellStyleOutput(routeHtml, route, shellName) {
-  assert.match(routeHtml, new RegExp(`<body\\b[^>]*\\bdata-shell=(['"])${escapeRegExp(shellName)}\\1`, 'i'), `Route ${route} body should expose shell name ${shellName}`);
-  const bodyMatch = routeHtml.match(/<body\b([^>]*)>/i);
-  assert.ok(bodyMatch, `Route ${route} should include body tag`);
-  const bodyAttrs = bodyMatch[1];
-  const bodyInlineStyle = getAttribute(bodyAttrs, 'style');
-  assert.ok(bodyInlineStyle && bodyInlineStyle.trim().length > 0, `Route ${route} body should include non-empty inline shell style`);
-
-  const shellAttrs = getStartTagAttrsByTestId(routeHtml, 'site-shell');
-  assert.equal(getAttribute(shellAttrs, 'data-shell'), shellName, `Route ${route} site shell should expose shell name ${shellName}`);
+  const htmlMatch = routeHtml.match(/<html\b([^>]*)>/i);
+  assert.ok(htmlMatch, `Route ${route} should include html tag`);
+  const htmlAttrs = htmlMatch[1];
+  assert.equal(getAttribute(htmlAttrs, 'data-shell'), shellName, `Route ${route} html should expose shell name ${shellName}`);
+  const inlineStyle = getAttribute(htmlAttrs, 'style');
+  assert.match(inlineStyle ?? '', /(?:^|;)\s*--layout-content-width\s*:\s*[^;\s][^;]*/, `Route ${route} html should declare the shell content width`);
 }
 
 function assertPhotographyPageCompleteness(photographyHtml) {
@@ -298,7 +309,7 @@ function assertNoSourceModulePreload(homeHtml) {
   );
 }
 
-function assertNativeMediaOutput(html, route, cfg) {
+function assertNativeMediaOutput(html, route, cfg, outlet) {
   assert.doesNotMatch(html, /<template\b|<noscript\b/, `${route} must not gate reading or images on mounting`);
   assert.doesNotMatch(html, /aria-busy="true"/, `${route} must not start permanently busy`);
   if (route !== '/' && route !== '/photography/') return;
@@ -306,21 +317,21 @@ function assertNativeMediaOutput(html, route, cfg) {
   const expectedCount = route === '/'
     ? cfg.home.featuredMedia.items.length
     : listFiles(path.join(SITE_DIR, 'content/photography')).filter((file) => /\.(?:jpg|jpeg|png|webp)$/i.test(file)).length;
-  const images = [...html.matchAll(/<img\b([^>]*)>/g)];
+  const images = [...outlet.querySelectorAll('img')];
   assert.equal(images.length, expectedCount, `${route} must publish each image once as native HTML`);
-  for (const [index, [, attrs]] of images.entries()) {
+  for (const [index, image] of images.entries()) {
     const featured = route === '/' && index === 0;
-    const candidates = getAttribute(attrs, 'srcset').split(',').map(item => item.trim().split(/\s+/)[0]);
-    assert.equal(getAttribute(attrs, 'src'), candidates.at(-1), 'Reuse the largest responsive candidate as fallback');
-    assert.ok(Number(getAttribute(attrs, 'width')) > 0 && Number(getAttribute(attrs, 'height')) > 0, 'Native images need intrinsic dimensions');
-    assert.equal(getAttribute(attrs, 'loading'), featured ? 'eager' : 'lazy');
-    assert.equal(getAttribute(attrs, 'decoding'), 'async');
-    assert.equal(getAttribute(attrs, 'fetchpriority'), featured ? 'high' : 'auto');
+    const candidates = image.getAttribute('srcset').split(',').map(item => item.trim().split(/\s+/)[0]);
+    assert.equal(image.getAttribute('src'), candidates.at(-1), 'Reuse the largest responsive candidate as fallback');
+    assert.ok(Number(image.getAttribute('width')) > 0 && Number(image.getAttribute('height')) > 0, 'Native images need intrinsic dimensions');
+    assert.equal(image.getAttribute('loading'), featured ? 'eager' : 'lazy');
+    assert.equal(image.getAttribute('decoding'), 'async');
+    assert.equal(image.getAttribute('fetchpriority'), featured ? 'high' : 'auto');
   }
-  const placeholders = getStartTagAttrsByClass(html, 'image-lazy-placeholder');
+  const placeholders = outlet.querySelectorAll('.image-lazy-placeholder');
   assert.equal(placeholders.length, expectedCount);
-  for (const attrs of placeholders) {
-    assert.match(attrs, /(?:^|\s)hidden(?:\s|=|$)/, 'Without JS, loading indicators must start hidden');
+  for (const placeholder of placeholders) {
+    assert.ok(placeholder.hasAttribute('hidden'), 'Without JS, loading indicators must start hidden');
   }
 }
 
@@ -380,10 +391,10 @@ function assertBlogPageCompleteness(blogHtml) {
     assert.equal(canonical, new URL(route, cfg.metadata.siteUrl).href);
     assert.ok(sitemap.includes(`<loc>${canonical}</loc>`), `${route} missing from sitemap`);
     assertPrimaryNavigation(html, route, cfg);
-    assertSharedShellOutput(html, route);
+    const outlet = assertSharedShellOutput(html, route);
     assertRecordControlOutput(html, route, music);
     assertShellStyleOutput(html, route, 'default');
-    assertNativeMediaOutput(html, route, cfg);
+    assertNativeMediaOutput(html, route, cfg, outlet);
   }
 }
 
@@ -431,9 +442,9 @@ function main() {
   for (const [route, routeHtml] of Object.entries(htmlByRoute)) {
     readStylesheetBundles(routeHtml, route);
     assertPrimaryNavigation(routeHtml, route, cfg);
-    assertSharedShellOutput(routeHtml, route);
+    const outlet = assertSharedShellOutput(routeHtml, route);
     assertRecordControlOutput(routeHtml, route, music);
-    assertNativeMediaOutput(routeHtml, route, cfg);
+    assertNativeMediaOutput(routeHtml, route, cfg, outlet);
   }
 
   assertHasTestId(homeHtml, 'home-editorial-hero');

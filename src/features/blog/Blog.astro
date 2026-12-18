@@ -37,7 +37,7 @@ const { post, html, stardust } = Astro.props;
       </aside>
 
       <div class="blog-detail">
-        <article class="card" id="blog-detail-card" data-local-transition="article">
+        <article class="card" id="blog-detail-card" data-local-transition="article" data-preserve-scroll>
           <div class="blog-copy">
             <h1 id="detail-title" class="title-fade detail-title">{post.title}</h1>
             <div id="detail-content" class="detail-content" set:html={html} />
