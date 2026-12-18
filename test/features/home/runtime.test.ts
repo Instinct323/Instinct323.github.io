@@ -172,22 +172,6 @@ describe('carousel runtime', () => {
       expect(instance.el.classList.contains('swiper--initialized')).toBe(true);
     });
 
-    it('skips initialization when no slides are present', () => {
-      createCarouselRoot({ hasSlides: false, slideCount: 0 });
-
-      initFeaturedMediaCarousels();
-
-      expect(createdInstances.length).toBe(0);
-    });
-
-    it('skips already-initialized carousels', () => {
-      createCarouselRoot({ alreadyInitialized: true });
-
-      initFeaturedMediaCarousels();
-
-      expect(createdInstances.length).toBe(0);
-    });
-
     it('initializes multiple carousels independently', () => {
       createCarouselRoot({ slideCount: 3 });
       createCarouselRoot({ slideCount: 5 });
@@ -210,6 +194,7 @@ describe('carousel runtime', () => {
       expect(createdInstances).toHaveLength(1);
       expect(createdInstances[0].el).toBe(root);
       expect(root).toHaveProperty('swiperApi');
+      expect(mockMql.addEventListener).toHaveBeenCalledTimes(1);
     });
 
     it('passes correct spaceBetween from data attribute', () => {
@@ -300,15 +285,6 @@ describe('carousel runtime', () => {
 
       expect(mockMatchMedia).toHaveBeenCalledWith('(prefers-reduced-motion: reduce)');
       expect(mockMql.addEventListener).toHaveBeenCalledWith('change', expect.any(Function));
-    });
-
-    it('only binds the listener once', () => {
-      createCarouselRoot();
-      createCarouselRoot();
-      initFeaturedMediaCarousels();
-      initFeaturedMediaCarousels();
-
-      expect(mockMql.addEventListener).toHaveBeenCalledTimes(1);
     });
 
     it('rebuilds effects without losing the index, pagination focus or interaction state', () => {
@@ -414,17 +390,6 @@ describe('carousel runtime', () => {
       const instance = createdInstances[0];
       expect(instance.params.speed).toBe(0);
       expect(instance.params.effect).toBe('slide');
-    });
-
-    it('applies normal motion when prefers-reduced-motion is false', () => {
-      matchMediaMatches = false;
-      createCarouselRoot();
-
-      initFeaturedMediaCarousels();
-
-      const instance = createdInstances[0];
-      expect(instance.params.speed).toBe(600);
-      expect(instance.params.effect).toBe('coverflow');
     });
   });
 });

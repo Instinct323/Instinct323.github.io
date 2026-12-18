@@ -153,55 +153,6 @@ function clearStoredTime(storageKey: string): void {
   }
 }
 
-function setControlState(
-  elements: RecordControlElements,
-  {
-    isPlaying = false,
-    statusText,
-    ariaLabel = 'Play music',
-    disabled = false,
-  }: RecordControlState,
-): void {
-  const { control, button, status } = elements;
-  const isActive = isPlaying && !disabled;
-
-  if (isActive) {
-    control.style.setProperty('--record-spin-state', 'running');
-    control.style.setProperty('--record-arm-angle', '151deg');
-    control.style.setProperty('--record-arm-delay', '0ms');
-  } else {
-    control.style.removeProperty('--record-spin-state');
-    control.style.removeProperty('--record-arm-angle');
-    control.style.removeProperty('--record-arm-delay');
-  }
-  button.disabled = disabled;
-  button.setAttribute('aria-pressed', isActive ? 'true' : 'false');
-  button.setAttribute('aria-label', ariaLabel);
-  status.textContent = statusText;
-}
-
-function restoreAudioProgress(elements: RecordControlElements, storageKey: string): void {
-  const { audio } = elements;
-  const storedTime = readStoredTime(storageKey);
-  if (storedTime === null) {
-    return;
-  }
-
-  if (Number.isFinite(audio.duration) && storedTime >= audio.duration) {
-    clearStoredTime(storageKey);
-    return;
-  }
-
-  try {
-    audio.currentTime = storedTime;
-  } catch (e) {
-    console.warn('Record control restore failed:', e);
-    setControlState(elements, {
-      statusText: 'Music saved position unavailable',
-    });
-  }
-}
-
 export function initRecordControl(root: ParentNode = document): void {
   const elements = getRecordControlElements(root);
   if (!elements) {
@@ -209,10 +160,55 @@ export function initRecordControl(root: ParentNode = document): void {
   }
   elements.control.dataset.recordInitialized = 'true';
 
-  const { audio, source, button } = elements;
+  const { control, audio, source, button, status } = elements;
   const storageKey = `site-record-control-current-time-v1:${source.src}`;
+
+  function setControlState({
+    isPlaying = false,
+    statusText,
+    ariaLabel = 'Play music',
+    disabled = false,
+  }: RecordControlState): void {
+    const isActive = isPlaying && !disabled;
+
+    if (isActive) {
+      control.style.setProperty('--record-spin-state', 'running');
+      control.style.setProperty('--record-arm-angle', '151deg');
+      control.style.setProperty('--record-arm-delay', '0ms');
+    } else {
+      control.style.removeProperty('--record-spin-state');
+      control.style.removeProperty('--record-arm-angle');
+      control.style.removeProperty('--record-arm-delay');
+    }
+    button.disabled = disabled;
+    button.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+    button.setAttribute('aria-label', ariaLabel);
+    status.textContent = statusText;
+  }
+
+  function restoreAudioProgress(): void {
+    const storedTime = readStoredTime(storageKey);
+    if (storedTime === null) {
+      return;
+    }
+
+    if (Number.isFinite(audio.duration) && storedTime >= audio.duration) {
+      clearStoredTime(storageKey);
+      return;
+    }
+
+    try {
+      audio.currentTime = storedTime;
+    } catch (e) {
+      console.warn('Record control restore failed:', e);
+      setControlState({
+        statusText: 'Music saved position unavailable',
+      });
+    }
+  }
+
   if (audio.canPlayType(source.type) === '') {
-    setControlState(elements, {
+    setControlState({
       statusText: 'Music unavailable: unsupported format',
       ariaLabel: 'Music unavailable: unsupported format',
       disabled: true,
@@ -220,7 +216,7 @@ export function initRecordControl(root: ParentNode = document): void {
     return;
   }
 
-  setControlState(elements, {
+  setControlState({
     statusText: 'Music paused',
   });
 
@@ -270,7 +266,7 @@ export function initRecordControl(root: ParentNode = document): void {
     loadFailed = true;
     playAttempt += 1;
     audio.pause();
-    setControlState(elements, {
+    setControlState({
       statusText: 'Music failed to load',
     });
   };
@@ -279,7 +275,7 @@ export function initRecordControl(root: ParentNode = document): void {
     if (loadFailed) {
       audio.load();
       loadFailed = false;
-      setControlState(elements, { statusText: 'Music paused' });
+      setControlState({ statusText: 'Music paused' });
     }
 
     if (audio.paused) {
@@ -291,7 +287,7 @@ export function initRecordControl(root: ParentNode = document): void {
           return;
         }
         console.warn('Record control playback failed:', e);
-        setControlState(elements, {
+        setControlState({
           statusText: 'Music playback blocked. Try again.',
         });
       });
@@ -301,15 +297,15 @@ export function initRecordControl(root: ParentNode = document): void {
     audio.pause();
   });
 
-  audio.addEventListener('loadedmetadata', () => restoreAudioProgress(elements, storageKey));
+  audio.addEventListener('loadedmetadata', restoreAudioProgress);
   if (audio.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) {
     reportLoadFailure();
   } else if (audio.readyState >= HTMLMediaElement.HAVE_METADATA) {
-    restoreAudioProgress(elements, storageKey);
+    restoreAudioProgress();
   }
 
   audio.addEventListener('playing', () => {
-    setControlState(elements, {
+    setControlState({
       isPlaying: true,
       statusText: 'Music playing',
       ariaLabel: 'Pause music',
@@ -324,14 +320,14 @@ export function initRecordControl(root: ParentNode = document): void {
       return;
     }
     saveProgress();
-    setControlState(elements, {
+    setControlState({
       statusText: audio.ended ? 'Music ended' : 'Music paused',
     });
   });
 
   audio.addEventListener('ended', () => {
     clearStoredTime(storageKey);
-    setControlState(elements, {
+    setControlState({
       statusText: 'Music ended',
       ariaLabel: 'Play music from start',
     });

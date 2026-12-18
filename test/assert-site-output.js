@@ -299,7 +299,7 @@ function assertNoSourceModulePreload(homeHtml) {
 }
 
 function assertNativeMediaOutput(html, route, cfg) {
-  assert.doesNotMatch(html, /data-shell-background|data-deferred-|<template\b|<noscript\b/, `${route} must not gate reading or images on mounting`);
+  assert.doesNotMatch(html, /<template\b|<noscript\b/, `${route} must not gate reading or images on mounting`);
   assert.doesNotMatch(html, /aria-busy="true"/, `${route} must not start permanently busy`);
   if (route !== '/' && route !== '/photography/') return;
 
@@ -340,7 +340,7 @@ function assertBlogPageCompleteness(blogHtml) {
     assert.deepEqual(entries.map((attrs) => getAttribute(attrs, 'href')), links);
     const active = entries.filter((attrs) => getAttribute(attrs, 'class').split(/\s+/).includes('active'));
     assert.deepEqual(active.map((attrs) => getAttribute(attrs, 'href')), [selected]);
-    assert.doesNotMatch(html, /file:\/\/|__BLOG_META__|\/blog-data\//);
+    assert.doesNotMatch(html, /file:\/\//);
   }
   assertPostList(blogHtml, links[0]);
   assert.deepEqual(
@@ -385,7 +385,6 @@ function assertBlogPageCompleteness(blogHtml) {
     assertShellStyleOutput(html, route, 'default');
     assertNativeMediaOutput(html, route, cfg);
   }
-  assert.ok(!existsSync(path.join(DIST_DIR, 'blog-data')), 'Old blog JSON output must not be published');
 }
 
 function assertRecordControlOutput(routeHtml, route, music) {

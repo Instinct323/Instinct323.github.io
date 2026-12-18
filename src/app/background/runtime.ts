@@ -2,6 +2,7 @@ import type { BackgroundEffectsConfig, MeteorEffectConfig, StarfieldEffectConfig
 import { readBassIntensity } from '../music/record-control';
 import { DPR_CAP, randomRange } from './utils';
 import { drawStarPoint, starPulse, starRadius } from '../../shared/utils';
+import { activeNavigationIndex } from '../navigation';
 
 interface Star {
   x: number;
@@ -34,7 +35,8 @@ interface StarfieldState {
   width: number;
   height: number;
   dpr: number;
-  trail: { start: number; centerX: number; direction: number; angle: number } | null;
+  phase: number;
+  trail: { start: number; centerX: number; from: number; target: number; angle: number } | null;
 }
 
 export interface StarfieldContext {
@@ -111,7 +113,7 @@ function advanceStarTrail(state: StarfieldState, config: BackgroundEffectsConfig
   const trail = state.trail;
   if (!trail) return 0;
   const progress = Math.min((state.elapsed - trail.start) / config.startrail.durationMs, 1);
-  const angle = trail.direction * config.startrail.angleDeg * Math.PI / 180
+  const angle = (trail.target - trail.from)
     * (1 - Math.cos(Math.PI * progress)) / 2;
   const delta = angle - trail.angle;
   const cos = Math.cos(delta);
@@ -123,6 +125,7 @@ function advanceStarTrail(state: StarfieldState, config: BackgroundEffectsConfig
     star.y = state.height + x * sin + y * cos;
   }
   trail.angle = angle;
+  state.phase = progress === 1 ? trail.target : trail.from + angle;
   if (progress < 1) return Math.sin(Math.PI * progress);
 
   state.trail = null;
@@ -224,7 +227,9 @@ export function initStarfieldCore(
     height: 0,
     dpr: 0,
     trail: null,
+    phase: Math.max(activeNavigationIndex(document), 0) * config.startrail.angleDeg * Math.PI / 180,
   };
+  let trailResizePending = false;
   const resizeCanvas = (): void => {
     const dpr = Math.min(window.devicePixelRatio || 1, state.trail ? 1 : DPR_CAP);
     if (state.dpr === dpr && state.width === window.innerWidth && state.height === window.innerHeight) return;
@@ -256,7 +261,10 @@ export function initStarfieldCore(
     const previousAngle = state.trail?.angle;
     const trailOpacity = advanceStarTrail(state, config);
     // Resize on the drawing frame so the cleared buffers never appear blank.
-    if (previousAngle === 0 || (previousAngle !== undefined && !state.trail)) resizeCanvas();
+    if (trailResizePending || previousAngle === 0 || (previousAngle !== undefined && !state.trail)) {
+      resizeCanvas();
+      trailResizePending = false;
+    }
     drawStars(state, ctxSt, config.starfield, trailOpacity);
 
     const { meteor } = config;
@@ -282,13 +290,18 @@ export function initStarfieldCore(
     drawMeteors(state, ctxBg);
   };
   const handleSwap = (): void => {
-    const orbit = document.documentElement.dataset.orbit;
-    if (!config.startrail.enabled || (orbit !== 'left' && orbit !== 'right')
+    const targetIndex = document.documentElement.dataset.orbitTarget;
+    trailResizePending ||= state.trail !== null;
+    state.trail = null;
+    if (!config.startrail.enabled || targetIndex === undefined
       || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const target = Number(targetIndex) * config.startrail.angleDeg * Math.PI / 180;
+    if (target === state.phase) return;
     state.trail = {
       start: state.elapsed,
-      centerX: orbit === 'left' ? 0 : state.width,
-      direction: orbit === 'left' ? -1 : 1,
+      centerX: state.width / 2,
+      from: state.phase,
+      target,
       angle: 0,
     };
   };

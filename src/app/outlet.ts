@@ -1,5 +1,6 @@
 import { swapFunctions } from 'astro:transitions/client';
 import { initNavigationProgress } from './progress';
+import { activeNavigationIndex } from './navigation';
 
 const syncAttributes = (current: Element, next: Element, attributes: string[]) => {
   for (const attribute of attributes) {
@@ -23,6 +24,7 @@ const canAnimate = (nextDocument: Document): boolean => {
 
 export function initOutletSwap(): void {
   const prepareLoad = initNavigationProgress();
+  let articleScroll: ScrollToOptions | undefined;
   let transition: {
     animation: Animation;
     duration: number;
@@ -87,6 +89,11 @@ export function initOutletSwap(): void {
   });
 
   document.addEventListener('astro:after-swap', () => {
+    // Astro resets scroll after swapping paths, even for a local article change.
+    if (articleScroll) {
+      window.scrollTo(articleScroll);
+      articleScroll = undefined;
+    }
     const state = transition;
     if (!state || state.entering) return;
     state.animation.cancel();
@@ -106,20 +113,28 @@ export function initOutletSwap(): void {
   document.addEventListener('astro:before-swap', (event) => {
     event.swap = () => {
       const nextDocument = event.newDocument;
+      articleScroll = localTransition(document) === 'article'
+        && localTransition(nextDocument) === 'article'
+        && event.navigationType !== 'traverse' && !event.to.hash
+        ? { left: window.scrollX, top: window.scrollY, behavior: 'instant' }
+        : undefined;
       const outlet = document.querySelector<HTMLElement>('[data-page-outlet]')!;
       const nextOutlet = nextDocument.querySelector<HTMLElement>('[data-page-outlet]')!;
       const activeElement = document.activeElement;
       const focusWasInOutlet = activeElement !== null && outlet.contains(activeElement);
       const restoreFocus = swapFunctions.saveFocus();
       const orbitEnabled = canAnimate(nextDocument);
+      const fromIndex = activeNavigationIndex(document);
+      const toIndex = activeNavigationIndex(nextDocument);
 
       // Keep Astro's script deduplication, head lifecycle and outlet persistence.
       // ClientRouter still runs incoming scripts and announces the new page.
       swapFunctions.deselectScripts(nextDocument);
       swapFunctions.swapRootAttributes(nextDocument);
-      // Publish the live starfield's direction after replacing root attributes.
-      if (orbitEnabled) {
-        document.documentElement.dataset.orbit = Math.random() < 0.5 ? 'left' : 'right';
+      // Only configured navigation pages participate; nested routes share their owner.
+      delete document.documentElement.dataset.orbitTarget;
+      if (orbitEnabled && fromIndex !== -1 && toIndex !== -1 && fromIndex !== toIndex) {
+        document.documentElement.dataset.orbitTarget = String(toIndex);
       }
       if (transition) document.documentElement.dataset.outletTransition = '';
       swapFunctions.swapHeadElements(nextDocument);

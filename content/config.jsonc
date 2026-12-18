@@ -3,8 +3,8 @@
   "metadata": {
     "siteUrl": "https://instinct323.github.io/",
     "keyword": "童赞嘉,Zanjia Tong",
-    "defaultTitle": "Trace Zephyr's Joy",
-    "defaultDescription": "Personal website built with Astro."
+    "defaultTitle": "童赞嘉 | Trace Zephyr's Joy",
+    "defaultDescription": "童赞嘉 (Zanjia Tong) 的个人网站，分享博客与摄影作品。"
   },
   // Owned by IA/accessibility editors; consumed by header nav.
   "navigation": {
@@ -101,7 +101,7 @@
   "effects": {
     "starfield": {
       "enabled": true,
-      "starDensity": 5000, // CSS px² per star; larger values produce fewer stars.
+      "starDensity": 4000, // CSS px² per star; larger values produce fewer stars.
       "starSize": [1, 6],
       "lifetimeMs": [1750, 4800], // Twinkle cycle in ms, sampled once per star.
       "fadeRatio": 0.5 // Cycle fraction spent fading out; the remainder fades in.
@@ -109,7 +109,7 @@
     "startrail": {
       "enabled": true, // Fade the page content and rotate the visible stars during navigation.
       "durationMs": 400, // Star rotation only; the full transition takes 1.5 times this duration.
-      "angleDeg": 18 // Starfield rotation per navigation, in degrees (0, 90].
+      "angleDeg": 10 // Starfield rotation per navigation, in degrees (0, 90].
     },
     "stardust": {
       "enabled": true,

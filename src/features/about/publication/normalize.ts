@@ -27,9 +27,9 @@ function assertAuthors(value: unknown, filePath: string): string[] {
   );
 }
 
-function normalizePublicationLinks(raw: RawPublication, filePath: string): Record<string, string> | undefined {
-  if (raw.links === undefined) return undefined;
-  const links = Object.entries(assertObject(raw.links, `publication links in ${filePath}`))
+function normalizePublicationLinks(value: unknown, filePath: string): Record<string, string> | undefined {
+  if (value === undefined) return undefined;
+  const links = Object.entries(assertObject(value, `publication links in ${filePath}`))
     .map(([name, href]) => [
       assertString(name, `publication link name in ${filePath}`),
       assertString(href, `publication link "${name}" in ${filePath}`),
@@ -60,7 +60,7 @@ export function normalizePublication(rawValue: unknown, filePath: string): Publi
     abstract: normalizeOptionalString(raw.abstract, `publication abstract in ${filePath}`),
     source: normalizeOptionalString(raw.source, `publication source in ${filePath}`),
     video: normalizeOptionalString(raw.video, `publication video in ${filePath}`),
-    links: normalizePublicationLinks(raw, filePath),
+    links: normalizePublicationLinks(raw.links, filePath),
   };
 
   if (raw.weight !== undefined) {

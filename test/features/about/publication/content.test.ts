@@ -455,6 +455,24 @@ describe('buildVideoEmbedUrl', () => {
       .toBe('https://youtube.com/embed/dQw4w9WgXcQ?autoplay=1&loop=1&mute=1&playlist=dQw4w9WgXcQ');
   });
 
+  it('preserves unrelated embed parameters and fragments while replacing player settings', () => {
+    expect(buildVideoEmbedUrl(
+      'https://youtube.com/embed/dQw4w9WgXcQ?loop=0&start=30&autoplay=0&mute=0&playlist=old#chapter',
+    )).toBe(
+      'https://youtube.com/embed/dQw4w9WgXcQ?loop=1&start=30&autoplay=1&mute=1&playlist=dQw4w9WgXcQ#chapter',
+    );
+    expect(buildVideoEmbedUrl(
+      'https://player.bilibili.com/player.html?autoplay=0&bvid=BV1ewjw6qEbY#chapter',
+    )).toBe(
+      'https://player.bilibili.com/player.html?autoplay=1&bvid=BV1ewjw6qEbY#chapter',
+    );
+  });
+
+  it('keeps existing playlist parameters when a passed-through embed has no video ID', () => {
+    expect(buildVideoEmbedUrl('https://youtube.com/embed/?playlist=existing'))
+      .toBe('https://youtube.com/embed/?playlist=existing&autoplay=1&loop=1&mute=1');
+  });
+
   it('returns undefined when resolveEmbedUrl returns undefined', () => {
     expect(buildVideoEmbedUrl('https://example.com/not-a-video')).toBeUndefined();
     expect(buildVideoEmbedUrl('')).toBeUndefined();

@@ -15,6 +15,7 @@ beforeEach(() => {
   document.body.innerHTML = '<div class="site-stars"></div><div data-page-outlet></div>';
   document.body.prepend(progress);
   delete document.documentElement.dataset.outletTransition;
+  delete document.documentElement.dataset.orbitTarget;
   vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false })));
 });
 
@@ -105,6 +106,94 @@ it('leaves transitions between matching local scopes to the page', async () => {
   outlet.animate = vi.fn();
   await prepareVisit('article').load();
   expect(outlet.animate).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['article', 'article', 'push', '', true],
+  ['article', 'article', 'replace', '', true],
+  ['article', 'article', 'traverse', '', false],
+  ['article', 'article', 'push', '#heading', false],
+  ['article', '', 'push', '', false],
+  ['', 'article', 'push', '', false],
+  ['', '', 'push', '', false],
+] as const)('preserves scroll only for local article navigation (%s → %s, %s, %s)',
+  (from, to, navigationType, hash, preserve) => {
+    const markup = (scope: string) => `<main class="site-shell">
+      <nav data-primary-nav></nav>
+      <div data-page-outlet ${scope ? `data-local-transition="${scope}"` : ''}></div>
+    </main>`;
+    document.body.innerHTML = markup(from);
+    const next = document.implementation.createHTMLDocument();
+    next.body.innerHTML = markup(to);
+    const scrollTo = vi.fn();
+    vi.stubGlobal('scrollTo', scrollTo);
+    vi.stubGlobal('scrollX', 12);
+    vi.stubGlobal('scrollY', 480);
+    // Scroll preservation must not depend on the visual effect being enabled.
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const event = Object.assign(new Event('astro:before-swap'), {
+      newDocument: next, navigationType, to: new URL(`https://example.org/blog/next/${hash}`),
+      signal: new AbortController().signal, swap: () => {},
+    });
+    document.dispatchEvent(event);
+    event.swap();
+    expect(scrollTo).not.toHaveBeenCalled();
+    // Emulate Astro resetting/restoring scroll between swap and after-swap.
+    vi.stubGlobal('scrollY', navigationType === 'traverse' ? 240 : 0);
+    document.dispatchEvent(new Event('astro:after-swap'));
+    if (preserve) {
+      expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ left: 12, top: 480, behavior: 'instant' });
+    } else {
+      expect(scrollTo).not.toHaveBeenCalled();
+    }
+    scrollTo.mockClear();
+    document.dispatchEvent(new Event('astro:after-swap'));
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+it.each([
+  [0, 2, '', false, true, '2'],
+  [2, 0, '', false, true, '0'],
+  [1, 1, '', false, true, undefined],
+  [-1, 2, '', false, true, undefined],
+  [0, -1, '', false, true, undefined],
+  [0, 2, 'article', false, true, undefined],
+  [0, 2, '', true, true, undefined],
+  [0, 2, '', false, false, undefined],
+] as const)('publishes only eligible configured navigation targets (%s → %s, local %s, reduced %s, enabled %s)',
+  (from, to, local, reduced, enabled, target) => {
+    const markup = (active: number) => `<main class="site-shell">
+      <nav data-primary-nav>${['/', '/blog/', '/about/'].map((href, index) =>
+        `<a href="${href}" data-active="${index === active}"></a>`).join('')}</nav>
+      <div data-page-outlet ${local ? `data-local-transition="${local}"` : ''}></div>
+    </main><div class="site-stars"></div>`;
+    document.body.innerHTML = markup(from);
+    const next = document.implementation.createHTMLDocument();
+    next.body.innerHTML = markup(to);
+    next.documentElement.dataset.starTrailEnabled = String(enabled);
+    vi.stubGlobal('matchMedia', () => ({ matches: reduced }));
+    // Root attributes from a fetched document must not replay an older target.
+    next.documentElement.dataset.orbitTarget = '99';
+    const event = Object.assign(new Event('astro:before-swap'), {
+      newDocument: next, signal: new AbortController().signal, swap: () => {},
+      navigationType: 'push', to: new URL('https://example.org/blog/next/'),
+    });
+    document.dispatchEvent(event);
+    event.swap();
+    expect(document.documentElement.dataset.orbitTarget).toBe(target);
+  });
+
+it('does not assign phases when the configured navigation order is empty', () => {
+  document.body.innerHTML = '<main class="site-shell"><nav data-primary-nav></nav><div data-page-outlet></div></main><div class="site-stars"></div>';
+  const next = document.implementation.createHTMLDocument();
+  next.body.innerHTML = document.body.innerHTML;
+  next.documentElement.dataset.starTrailEnabled = 'true';
+  const event = Object.assign(new Event('astro:before-swap'), {
+    newDocument: next, signal: new AbortController().signal, swap: () => {},
+  });
+  document.dispatchEvent(event);
+  event.swap();
+  expect(document.documentElement.dataset.orbitTarget).toBeUndefined();
 });
 
 it('ends fast-load progress before fading out and fades in the replacement outlet', async () => {

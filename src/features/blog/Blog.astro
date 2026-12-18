@@ -393,14 +393,22 @@ const { post, html, stardust } = Astro.props;
     const card = dust.parentElement!;
     const incoming = card.querySelector<HTMLElement>('.blog-copy')!;
     const rect = card.getBoundingClientRect();
-    const height = Math.min(rect.height, innerHeight - rect.top);
-    if (height <= 0 || rect.top < 0) return;
+    const cardStyle = getComputedStyle(card);
+    const cardTop = rect.top + parseFloat(cardStyle.borderTopWidth);
+    const cardBottom = rect.bottom - parseFloat(cardStyle.borderBottomWidth);
+    const visibleTop = Math.max(0, cardTop);
+    const visibleBottom = Math.min(cardBottom, innerHeight);
+    const height = visibleBottom - visibleTop;
+    if (height <= 0) return;
 
-    // Keep the previous viewport in place while the router resets scroll.
+    // Align the old text with its previous viewport, including history restoration.
     outgoing.inert = true;
     outgoing.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
-    outgoing.style.top = `${-scroll}px`;
+    outgoing.style.top = `${window.scrollY - scroll}px`;
     card.append(outgoing);
+    dust.style.top = `${visibleTop - cardTop}px`;
+    dust.style.borderTopLeftRadius = dust.style.borderTopRightRadius = visibleTop > cardTop ? '0' : '';
+    dust.style.borderBottomLeftRadius = dust.style.borderBottomRightRadius = visibleBottom < cardBottom ? '0' : '';
     dust.prepare(height);
     incoming.style.opacity = '0';
 
@@ -416,6 +424,8 @@ const { post, html, stardust } = Astro.props;
       incoming.style.opacity = '';
       incoming.style.filter = '';
       dust.hidden = true;
+      dust.style.top = '';
+      dust.style.borderRadius = '';
     };
 
     // Old text leaves before the diffusion phase; new text appears as stars gather.

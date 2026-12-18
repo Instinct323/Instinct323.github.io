@@ -64,11 +64,12 @@ afterEach(() => {
   cleanup = undefined;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  delete document.documentElement.dataset.orbit;
+  delete document.documentElement.dataset.orbitTarget;
+  document.body.innerHTML = '';
 });
 
-function startTrail(orbit: string) {
-  document.documentElement.dataset.orbit = orbit;
+function startTrail(index: number) {
+  document.documentElement.dataset.orbitTarget = String(index);
   document.dispatchEvent(new Event('astro:after-swap'));
 }
 
@@ -86,23 +87,25 @@ function initTrail() {
   return stars;
 }
 
-it.each([['left', 1000, 800], ['right', 400, 900]] as const)('rotates %s at %s × %s and preserves the endpoint', (orbit, width, height) => {
+it.each([[1, 0, 1000, 800], [0, 1, 400, 900], [0, 3, 1000, 800]] as const)('rotates from index %s to %s at %s × %s and preserves the endpoint', (from, index, width, height) => {
   vi.stubGlobal('innerWidth', width);
   vi.stubGlobal('innerHeight', height);
+  document.body.innerHTML = `<nav data-primary-nav>
+    <a href="/" data-active="${from === 0}"></a><a href="/blog/" data-active="${from === 1}"></a>
+  </nav>`;
   const stars = initTrail();
-  const centerX = orbit === 'left' ? 0 : window.innerWidth;
-  const direction = orbit === 'left' ? -1 : 1;
+  const centerX = window.innerWidth / 2;
   const originalX = window.innerWidth / 2;
   const originalY = window.innerHeight / 2;
-  startTrail(orbit);
+  startTrail(index);
   frame(325);
   const arcs = stars.ctx.arc.mock.calls.filter(args => args[0] === centerX);
   expect(arcs.length).toBeGreaterThan(0);
-  expect(arcs.every(args => args[5] === (orbit === 'left'))).toBe(true);
+  expect(arcs.every(args => args[5] === (index < from))).toBe(true);
   stars.ctx.arc.mockClear();
   frame(650);
   const endpoint = stars.ctx.arc.mock.calls[0].slice(0, 2);
-  const angle = direction * Math.PI / 10;
+  const angle = (index - from) * Math.PI / 10;
   expect(endpoint[0]).toBeCloseTo(centerX + (originalX - centerX) * Math.cos(angle) - (originalY - height) * Math.sin(angle));
   expect(endpoint[1]).toBeCloseTo(height + (originalX - centerX) * Math.sin(angle) + (originalY - height) * Math.cos(angle));
   stars.ctx.arc.mockClear();
@@ -110,15 +113,106 @@ it.each([['left', 1000, 800], ['right', 400, 900]] as const)('rotates %s at %s �
   expect(stars.ctx.arc.mock.calls[0].slice(0, 2)).toEqual(endpoint);
 });
 
-it('restarts from current positions on rapid swaps without a jump', () => {
+it.each([0, 1, 3])('retargets to phase %s from the actual in-flight phase without a jump', (target) => {
   const stars = initTrail();
-  startTrail('left');
+  startTrail(2);
   frame(200);
   const current = stars.ctx.arc.mock.calls.at(-1)!.slice(0, 2);
-  startTrail('right');
+  startTrail(target);
   stars.ctx.arc.mockClear();
   frame(200);
   expect(stars.ctx.arc.mock.calls.at(-1)!.slice(0, 2)).toEqual(current);
+  stars.ctx.arc.mockClear();
+  frame(850);
+  const angle = target * Math.PI / 10;
+  expect(stars.ctx.arc.mock.calls.at(-1)![0])
+    .toBeCloseTo(window.innerWidth / 2 + window.innerHeight / 2 * Math.sin(angle));
+  expect(stars.ctx.arc.mock.calls.at(-1)![1])
+    .toBeCloseTo(window.innerHeight - window.innerHeight / 2 * Math.cos(angle));
+});
+
+it('returns to the original position after a completed forward and backward visit', () => {
+  const stars = initTrail();
+  startTrail(2);
+  frame(650);
+  startTrail(0);
+  stars.ctx.arc.mockClear();
+  frame(1300);
+  expect(stars.ctx.arc.mock.calls.at(-1)![0]).toBeCloseTo(window.innerWidth / 2);
+  expect(stars.ctx.arc.mock.calls.at(-1)![1]).toBeCloseTo(window.innerHeight / 2);
+});
+
+it('starts from the active navigation phase on a direct nested-page load', () => {
+  document.body.innerHTML = `<nav data-primary-nav>
+    <a href="/" data-active="false"></a><a href="/blog/" data-active="true"></a>
+  </nav>`;
+  const stars = initTrail();
+  startTrail(0);
+  frame(325);
+  const arc = stars.ctx.arc.mock.calls.find(args => args[0] === window.innerWidth / 2)!;
+  expect(arc[5]).toBe(true);
+  stars.ctx.arc.mockClear();
+  frame(650);
+  const angle = -Math.PI / 10;
+  expect(stars.ctx.arc.mock.calls.at(-1)![0])
+    .toBeCloseTo(window.innerWidth / 2 + window.innerHeight / 2 * Math.sin(angle));
+});
+
+it.each(['missing', 'reduced'] as const)('stops rotation when a swap is %s', (reason) => {
+  const stars = initTrail();
+  startTrail(2);
+  frame(200);
+  const current = stars.ctx.arc.mock.calls.at(-1)!.slice(0, 2);
+  if (reason === 'missing') delete document.documentElement.dataset.orbitTarget;
+  if (reason === 'reduced') vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  document.dispatchEvent(new Event('astro:after-swap'));
+  stars.ctx.arc.mockClear();
+  frame(850);
+  expect(stars.ctx.stroke).toHaveBeenCalled();
+  expect(stars.ctx.arc.mock.calls.at(-1)!.slice(0, 2)).toEqual(current);
+});
+
+it('does not rotate when star trails are disabled', () => {
+  const stars = makeCanvas();
+  cleanup = initStarfield(makeCanvas().canvas, stars.canvas, config);
+  startTrail(2);
+  frame(0);
+  frame(650);
+  expect(stars.ctx.stroke).not.toHaveBeenCalled();
+});
+
+it('does not rotate when the requested phase is already reached', () => {
+  const stars = initTrail();
+  startTrail(0);
+  frame(325);
+  expect(stars.ctx.stroke).not.toHaveBeenCalled();
+});
+
+it('adjusts DPR on trail start, cancellation and completion, not on intermediate frames', () => {
+  vi.stubGlobal('devicePixelRatio', 2);
+  const stars = initTrail();
+  expect(stars.canvas.width).toBe(Math.floor(window.innerWidth * 1.5));
+  stars.ctx.setTransform.mockClear();
+  startTrail(2);
+  frame(100);
+  expect(stars.canvas.width).toBe(window.innerWidth);
+  expect(stars.ctx.setTransform).toHaveBeenCalledOnce();
+  stars.ctx.setTransform.mockClear();
+  frame(200);
+  expect(stars.ctx.setTransform).not.toHaveBeenCalled();
+
+  delete document.documentElement.dataset.orbitTarget;
+  document.dispatchEvent(new Event('astro:after-swap'));
+  frame(200);
+  expect(stars.canvas.width).toBe(Math.floor(window.innerWidth * 1.5));
+  expect(stars.ctx.setTransform).toHaveBeenCalledOnce();
+  startTrail(1);
+  frame(200);
+  expect(stars.canvas.width).toBe(window.innerWidth);
+  stars.ctx.setTransform.mockClear();
+  frame(850);
+  expect(stars.canvas.width).toBe(Math.floor(window.innerWidth * 1.5));
+  expect(stars.ctx.setTransform).toHaveBeenCalledOnce();
 });
 
 it('changes star sizes without moving the stars or reacting to the pointer', () => {
