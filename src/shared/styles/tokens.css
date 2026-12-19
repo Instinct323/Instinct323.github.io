@@ -91,6 +91,7 @@
   --carousel-border-radius: 20px;
 
   /* Header */
+  --nav-glass-bg: #09102270;
   --header-surface-bg: rgba(15, 23, 42, 0.62);
   --header-surface-border: rgba(148, 163, 184, 0.24);
 

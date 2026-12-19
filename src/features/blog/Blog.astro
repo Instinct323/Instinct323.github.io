@@ -9,32 +9,56 @@ interface Props {
 }
 
 const { post, html, stardust } = Astro.props;
+const articleDate = new Intl.DateTimeFormat('en-US', { dateStyle: 'long' });
 ---
 
   <section class="blog-page page-container layout-content-container">
     <div class="blog-container">
-      <aside class="blog-list" id="blog-list">
-        {posts.map((item) => (
-          <a
-            class:list={['card', 'blog-item', 'glass-interactive', { active: item.slug === post.slug }]}
-            href={postHref(item)}
-            aria-current={item.slug === post.slug ? 'page' : undefined}
-          >
-            <h3 class="blog-item-title">
-              <span class="title-fade">{item.title}</span>
-              {item.weight > 0 && <span class="blog-item-pin">Pinned</span>}
-            </h3>
-            {item.date && (
-              <div class="blog-item-date">
-                <span class="date-mask" />
-                <time datetime={item.date.toISOString()}>
-                  {item.date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
-                </time>
-              </div>
-            )}
-          </a>
-        ))}
-      </aside>
+      <blog-navigation class="blog-navigation">
+        <button
+          class="card blog-list-toggle glass-interactive"
+          type="button"
+          aria-label="Open article list"
+          aria-haspopup="dialog"
+          aria-controls="blog-drawer"
+          aria-expanded="false"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+            <path d="M4 5h16v14H4zM9 5v14" />
+          </svg>
+        </button>
+        <aside class="blog-sidebar blog-panel">
+          <nav class="blog-list" id="blog-list" aria-label="Articles">
+            {posts.map((item) => {
+              const active = item.slug === post.slug;
+              const pinned = item.weight > 0;
+              const { date } = item;
+              return (
+                <a class:list={['blog-item', { active }]} href={postHref(item)} aria-current={active ? 'page' : undefined}>
+                  <h3 class="blog-item-title">
+                    <span class="blog-item-title-text">{item.title}</span>
+                  </h3>
+                  {(pinned || date) && (
+                    <div class="blog-item-meta">
+                      {pinned && <span class="blog-item-pin">Pinned</span>}
+                      {date && <time class="blog-item-date" datetime={date.toISOString()}>{articleDate.format(date)}</time>}
+                    </div>
+                  )}
+                </a>
+              );
+            })}
+          </nav>
+        </aside>
+        <dialog class="blog-drawer blog-panel" id="blog-drawer" aria-label="Articles">
+          <div class="blog-drawer-header">
+            <button class="blog-list-close glass-interactive" type="button" aria-label="Close article list">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+                <path d="m6 6 12 12M18 6 6 18" />
+              </svg>
+            </button>
+          </div>
+        </dialog>
+      </blog-navigation>
 
       <div class="blog-detail">
         <article class="card" id="blog-detail-card" data-local-transition="article" data-preserve-scroll>
@@ -48,11 +72,13 @@ const { post, html, stardust } = Astro.props;
     </div>
   </section>
 <style>
+  .blog-page {
+    padding-inline: var(--space-page-x);
+  }
+
   .blog-container {
     display: grid;
-    grid-template-columns: 260px 1fr;
-    gap: 2.5rem;
-    align-items: start;
+    grid-template-columns: 24% minmax(0, 1fr);
   }
 
   .blog-page :global(.card) {
@@ -60,26 +86,199 @@ const { post, html, stardust } = Astro.props;
     box-sizing: border-box;
   }
 
+  .blog-navigation {
+    display: block;
+    min-width: 0;
+  }
+
   .blog-list {
     display: flex;
     flex-direction: column;
-    gap: var(--space-stack-sm);
+    flex: 1;
+    min-height: 0;
+    padding: 3px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--nav-link-color) 55%, transparent) transparent;
+    scrollbar-gutter: stable both-edges;
+  }
+
+  .blog-item:first-child {
+    margin-top: var(--list-gutter, 0px);
+  }
+
+  .blog-list-toggle {
+    display: none;
+  }
+
+  .blog-list-toggle,
+  .blog-list-close {
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    color: var(--nav-link-color);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .blog-page :is(button, .blog-item):focus-visible {
+    outline: 2px solid var(--hero-eyebrow-accent-color);
+    outline-offset: 2px;
+  }
+
+  .blog-panel {
+    color-scheme: dark;
+    box-sizing: border-box;
+    border: 1px solid var(--glass-border);
+    color: var(--nav-link-color);
+    background: rgb(from var(--page-canvas) r g b / 45%);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    overflow: hidden;
+  }
+
+  .blog-sidebar {
+    height: 100%;
+    border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+    overflow: clip;
+  }
+
+  .blog-sidebar .blog-list {
     position: sticky;
-    min-width: 0;
-    top: calc(var(--header-height) + var(--space-stack-sm));
+    top: var(--header-height);
+    max-height: calc(100dvh - var(--header-height));
+    box-sizing: border-box;
+  }
+
+  .blog-drawer :global(.blog-list) {
+    margin-left: calc(-1 * var(--space-page-x));
+    /* The drawer has a 1px border only on the right. */
+    padding-left: 4px;
+    padding-top: 4px;
+  }
+
+  .blog-drawer {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(21rem, calc(100% - 2rem));
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: var(--space-stack-md) 0 var(--space-stack-md) var(--space-page-x);
+    border-width: 0 1px 0 0;
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  }
+
+  .blog-drawer:global([open]) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-stack-sm);
+    animation: blog-drawer-enter var(--motion-duration-ui) var(--motion-ease-smooth);
+  }
+
+  .blog-drawer::backdrop {
+    background: rgb(8 13 33 / 50%);
+  }
+
+  .blog-drawer-header {
+    display: flex;
+    justify-content: flex-end;
+    flex-shrink: 0;
+    padding-right: var(--space-page-x);
+  }
+
+  .blog-list-close {
+    display: inline-flex;
+    width: 44px;
+    padding: 0;
+    border: 1px solid var(--header-surface-border);
+    border-radius: var(--radius-sm);
+    background: var(--nav-link-hover-bg);
+  }
+
+  .blog-list-close:hover {
+    background: rgb(148 163 184 / 28%);
+  }
+
+  :global(html:has(.blog-drawer[open])) {
+    overflow: hidden;
+  }
+
+  @keyframes blog-drawer-enter {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(0);
+    }
   }
 
   .blog-item {
-    --interaction-press-scale: 0.99;
-    --interaction-shadow-blur: 14px;
-    --interaction-inset-blur: 5px;
-    font-family: Arial, sans-serif;
-    display: block;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    flex-shrink: 0;
+    box-sizing: border-box;
     cursor: pointer;
     min-height: 44px;
-    padding: 0.75rem;
+    padding: 0.625rem 17px;
+    border-radius: 10px;
+    background: transparent;
     text-align: left;
     text-decoration: none;
+    text-shadow: 0 1px 3px rgb(0 0 0 / 75%);
+    transition: background var(--motion-duration-ui) var(--motion-ease-standard);
+  }
+
+  .blog-item:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    inset: auto 17px 0;
+    height: 1px;
+    background: var(--header-surface-border);
+    pointer-events: none;
+  }
+
+  .blog-item:is([aria-current='page'], :focus-visible, :active)::after,
+  .blog-item:has(+ .blog-item:is([aria-current='page'], :focus-visible, :active))::after {
+    opacity: 0;
+  }
+
+  .blog-item:focus-visible {
+    background: rgb(48 70 103 / 50%);
+  }
+
+  .blog-item[aria-current='page'] {
+    background: rgb(44 76 120 / 64%);
+    box-shadow:
+      inset 2px 0 var(--hero-eyebrow-accent-color),
+      inset 10px 0 14px -10px rgb(96 165 250 / 75%);
+  }
+
+  .blog-item[aria-current='page']:focus-visible {
+    background: rgb(56 90 139 / 72%);
+  }
+
+  @media not (any-pointer: coarse), (any-hover: hover) {
+    .blog-item:hover {
+      background: rgb(48 70 103 / 50%);
+    }
+
+    .blog-item[aria-current='page']:hover {
+      background: rgb(56 90 139 / 72%);
+    }
+
+    .blog-item:hover::after,
+    .blog-item:has(+ .blog-item:hover)::after {
+      opacity: 0;
+    }
+  }
+
+  .blog-item:active {
+    background: rgb(from var(--page-canvas) r g b / 55%);
   }
 
   .title-fade {
@@ -92,41 +291,64 @@ const { post, html, stardust } = Astro.props;
   }
 
   .blog-item-title {
-    display: flex;
-    align-items: center;
-    gap: 0.375rem;
-    margin: 0 0 0.5rem;
-    font-size: 1rem;
+    min-width: 0;
+    overflow: hidden;
+    margin: 0;
+    font-size: 0.9375rem;
     font-weight: 600;
-    color: var(--text-strong);
-    line-height: 1.4;
+    color: var(--nav-link-active-color);
+    line-height: 1.45;
+  }
+
+  .blog-item-title-text {
+    display: block;
+    width: max-content;
+    white-space: nowrap;
+    transform: translateX(0);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .blog-item-title-text {
+      --overflow-px: 0;
+      --speed: 180;
+      transition: transform calc(var(--overflow-px) / var(--speed) * 1s) linear;
+    }
+
+    .blog-item:is(:focus-visible, :active) .blog-item-title-text {
+      --speed: 60;
+      transform: translateX(calc(-1px * var(--overflow-px)));
+    }
+
+    @media not (any-pointer: coarse), (any-hover: hover) {
+      .blog-item:hover .blog-item-title-text {
+        --speed: 60;
+        transform: translateX(calc(-1px * var(--overflow-px)));
+      }
+    }
+  }
+
+  .blog-item-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem 0.5rem;
+    font-size: var(--font-size-xs);
+    line-height: 1.5;
   }
 
   .blog-item-pin {
-    display: inline-block;
-    font-size: var(--font-size-xs);
-    background: var(--link-accent);
-    color: white;
-    padding: 0.125rem 0.375rem;
-    border-radius: var(--radius-sm);
-    vertical-align: middle;
-    font-weight: 500;
     flex-shrink: 0;
+    padding: 0 0.375rem;
+    border: 1px solid rgb(147 197 253 / 28%);
+    border-radius: 0.25rem;
+    background: rgb(147 197 253 / 12%);
+    color: var(--nav-link-active-color);
+    font-weight: 500;
   }
 
   .blog-item-date {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: var(--font-size-xs);
-    color: var(--text-muted);
-  }
-
-  .date-mask {
-    width: 2px;
-    height: 12px;
-    background: var(--shell-elevated-surface-border);
-    border-radius: 1px;
+    color: var(--nav-link-color);
+    font-variant-numeric: tabular-nums;
   }
 
   .blog-detail {
@@ -138,6 +360,14 @@ const { post, html, stardust } = Astro.props;
 
   #blog-detail-card {
     position: relative;
+    flex: 1;
+  }
+
+  @media (min-width: 1024px) {
+    #blog-detail-card {
+      border-left: 0;
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+    }
   }
 
   .blog-copy:global([inert]) {
@@ -231,22 +461,175 @@ const { post, html, stardust } = Astro.props;
     color: var(--text-body);
   }
 
-  @media (max-width: 767px) {
-    .blog-container {
-      grid-template-columns: 1fr;
-      gap: 1.5rem;
+  @media (max-width: 1023px) {
+    .blog-page {
+      padding-inline: 0;
     }
 
-    .blog-list {
-      position: static;
-      align-items: stretch;
+    .blog-container {
+      grid-template-columns: 1fr;
+    }
+
+    .blog-navigation {
+      --toggle-min: calc(var(--header-height) + var(--space-stack-sm));
+      position: fixed;
+      --toggle-center: calc((100dvh + var(--header-height) - 44px) / 2);
+      top: clamp(var(--toggle-min), var(--toggle-y, var(--toggle-center)), 100dvh - 44px - env(safe-area-inset-bottom));
+      left: 0;
+      z-index: 3;
+    }
+
+    .blog-sidebar {
+      display: none;
+    }
+
+    .blog-page .blog-list-toggle {
+      display: inline-flex;
+      width: 28px;
+      touch-action: none;
+      user-select: none;
+      cursor: grab;
+      padding: 0;
+      border-left: 0;
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+      border-color: var(--header-surface-border);
+      background: var(--nav-glass-bg);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+
+    .blog-list-toggle:active {
+      cursor: grabbing;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .blog-item {
+      transition: none;
+    }
+
+    .blog-drawer:global([open]) {
+      animation: none;
     }
   }
 </style>
 
 <script>
   import type { StardustEffectConfig } from '~/shared/config/stardust';
-  import { drawStarPoint, starPulse, starRadius } from '~/shared/utils';
+  import { drawStarPoint, isUnmodifiedClick, starPulse, starRadius } from '~/shared/utils';
+
+  function observeTitles(list: HTMLElement) {
+    const titles = Array.from(list.querySelectorAll<HTMLElement>('.blog-item-title-text'));
+    const observer = new ResizeObserver(() => {
+      const gutter = (list.offsetWidth - list.clientWidth) / 2;
+      const overflows = titles.map((text) =>
+        Math.max(0, text.getBoundingClientRect().width - text.parentElement!.getBoundingClientRect().width)
+      );
+
+      list.style.setProperty('--list-gutter', `${gutter}px`);
+      titles.forEach((text, i) => text.style.setProperty('--overflow-px', String(overflows[i])));
+    });
+    for (const text of titles) {
+      observer.observe(text.parentElement!);
+      observer.observe(text);
+    }
+    return observer;
+  }
+
+  let toggleY = '';
+  let listScrollTop = 0;
+
+  class BlogNavigation extends HTMLElement {
+    declare cleanup: () => void;
+
+    connectedCallback() {
+      const sidebar = this.querySelector<HTMLElement>('.blog-sidebar')!;
+      const list = this.querySelector<HTMLElement>('.blog-list')!;
+      const dialog = this.querySelector<HTMLDialogElement>('.blog-drawer')!;
+      const toggle = this.querySelector<HTMLButtonElement>('.blog-list-toggle')!;
+      const narrow = matchMedia('(max-width: 1023px)');
+      const controller = new AbortController();
+      const { signal } = controller;
+
+      // A closed drawer has no layout box; keep its last visible position.
+      const rememberScroll = () => {
+        if (!narrow.matches || dialog.open) listScrollTop = list.scrollTop;
+      };
+      list.addEventListener('scroll', rememberScroll, { signal });
+      document.addEventListener('astro:before-swap', ({ newDocument }) => {
+        if (newDocument.querySelector('blog-navigation')) rememberScroll();
+        else listScrollTop = 0;
+      }, { signal });
+
+      const syncExpanded = () => {
+        toggle.ariaExpanded = String(dialog.open);
+      };
+      dialog.addEventListener('close', syncExpanded, { signal });
+
+      const syncLayout = () => {
+        const restoreFocus = narrow.matches ? list.contains(document.activeElement) : dialog.open;
+        const panel = narrow.matches ? dialog : sidebar;
+        dialog.close();
+        syncExpanded();
+        if (list.parentElement !== panel) panel.append(list);
+        if (!narrow.matches) list.scrollTop = listScrollTop;
+        if (restoreFocus) {
+          const target = narrow.matches ? toggle : list.querySelector<HTMLElement>('[aria-current="page"]');
+          target?.focus({ preventScroll: true });
+        }
+      };
+      narrow.addEventListener('change', syncLayout, { signal });
+      syncLayout();
+
+      if (toggleY) this.style.setProperty('--toggle-y', toggleY);
+      let startY = 0;
+      let offsetY = 0;
+      let dragged = false;
+      toggle.addEventListener('pointerdown', (event) => {
+        if (!event.isPrimary || event.button !== 0) return;
+        startY = event.clientY;
+        offsetY = startY - this.getBoundingClientRect().top;
+        dragged = false;
+        toggle.setPointerCapture(event.pointerId);
+      }, { signal });
+      toggle.addEventListener('pointermove', (event) => {
+        if (!event.isPrimary || !toggle.hasPointerCapture(event.pointerId)) return;
+        if (!dragged && Math.abs(event.clientY - startY) < 5) return;
+        dragged = true;
+        toggleY = `${event.clientY - offsetY}px`;
+        this.style.setProperty('--toggle-y', toggleY);
+      }, { signal });
+
+      toggle.addEventListener('click', (event) => {
+        if (dragged && event.detail !== 0) return;
+        dialog.showModal();
+        list.scrollTop = listScrollTop;
+        syncExpanded();
+      }, { signal });
+      dialog.addEventListener('click', (event) => {
+        const target = event.target as Element;
+        const outside = target === dialog && event.clientX >= dialog.getBoundingClientRect().right;
+        const navigating = isUnmodifiedClick(event) && target.closest('a');
+        if (outside || navigating || target.closest('.blog-list-close')) {
+          rememberScroll();
+          dialog.close();
+        }
+      }, { signal });
+
+      const titleSizes = observeTitles(list);
+      this.cleanup = () => {
+        titleSizes.disconnect();
+        controller.abort();
+        dialog.close();
+      };
+    }
+
+    disconnectedCallback() {
+      this.cleanup();
+    }
+  }
+
+  customElements.define('blog-navigation', BlogNavigation);
 
   const smooth = (amount: number) => {
     const value = Math.max(0, Math.min(1, amount));
@@ -455,15 +838,20 @@ const { post, html, stardust } = Astro.props;
 
   let cleanupArticleTransition: (() => void) | undefined;
 
+  function selectedArticle(page: Document) {
+    return page.querySelector('.blog-item[aria-current]')?.getAttribute('href');
+  }
+
   document.addEventListener('astro:before-swap', ({ newDocument }) => {
     cleanupArticleTransition?.();
     cleanupArticleTransition = undefined;
-    const outgoing = document.querySelector<HTMLElement>('.blog-copy:not([inert])');
-    const selected = newDocument.querySelector('.blog-item[aria-current]')?.getAttribute('href');
-    const effect = document.querySelector<BlogStardust>('blog-stardust');
-    if (!outgoing || !selected || !effect?.config.enabled || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const selected = selectedArticle(newDocument);
+    if (!selected || selectedArticle(document) === selected) return;
 
-    if (document.querySelector('.blog-item[aria-current]')?.getAttribute('href') === selected) return;
+    const outgoing = document.querySelector<HTMLElement>('.blog-copy:not([inert])');
+    const effect = document.querySelector<BlogStardust>('blog-stardust');
+    if (!outgoing || !effect?.config.enabled || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
     const scroll = window.scrollY;
 
     const afterSwap = () => {

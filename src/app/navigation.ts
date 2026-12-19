@@ -1,5 +1,6 @@
 import type { NavigationConfig, SiteNavRoute } from '~/app/config';
 import { wordsToTitle } from '~/shared/content/normalize';
+import { isUnmodifiedClick } from '~/shared/utils';
 
 export interface SiteNavItem extends SiteNavRoute {
   label: string;
@@ -29,8 +30,7 @@ export function matchPrimaryNavigation(pathname: string, items: readonly SiteNav
 /** Stops redundant primary-nav visits before they reach the document-level router. */
 export function initPrimaryNavigation(nav: HTMLElement): void {
   nav.addEventListener('click', (event) => {
-    if (event.defaultPrevented || event.button !== 0
-      || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (event.defaultPrevented || !isUnmodifiedClick(event)) return;
     const link = event.target instanceof Element ? event.target.closest('a') : null;
     if (!link || link.hasAttribute('download') || link.hasAttribute('data-astro-reload')
       || (link.target && link.target !== '_self')) return;
