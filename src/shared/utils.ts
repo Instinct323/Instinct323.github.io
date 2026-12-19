@@ -6,10 +6,12 @@ export function starPulse(phase: number, fadeRatio: number): number {
   return ((1 - Math.cos(Math.PI * progress)) / 2) ** 3;
 }
 
+export const starPointRadius = (radius: number, pulse: number) => radius * (0.65 + pulse * 0.55);
+
 export function drawStarPoint(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, pulse: number) {
   ctx.globalAlpha = pulse;
   ctx.beginPath();
-  ctx.arc(x, y, radius * (0.65 + pulse * 0.55), 0, Math.PI * 2);
+  ctx.arc(x, y, starPointRadius(radius, pulse), 0, Math.PI * 2);
   ctx.fill();
 }
 

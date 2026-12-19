@@ -1,6 +1,6 @@
 import { getImage } from 'astro:assets';
-import backgroundDesktopSource from '/content/background/desktop.jpg';
-import backgroundMobileSource from '/content/background/mobile.jpg';
+import type { ImageMetadata } from 'astro';
+import type { SiteConfig } from '../config';
 import { generateImagePreview } from '~/shared/media/image';
 import {
   IMAGE_HIGH_WIDTHS_KEY,
@@ -12,9 +12,11 @@ import {
   LAYOUT_DESKTOP_HEIGHT,
   LAYOUT_MOBILE_HEIGHT,
 } from '~/shared/media/layout';
-import type { SiteImageConfig } from '~/shared/media/config';
 
-type BackgroundVariantKey = 'mobile' | 'desktop';
+const sources = import.meta.glob<ImageMetadata>('/content/background/*.{jpg,jpeg,png,webp}', {
+  import: 'default',
+  eager: true,
+});
 
 export interface LayoutBackgroundData {
   backgroundMobile: Awaited<ReturnType<typeof getImage>>;
@@ -23,8 +25,19 @@ export interface LayoutBackgroundData {
   backgroundDesktopPreview: string;
 }
 
-export async function loadLayoutBackgrounds(image: SiteImageConfig): Promise<LayoutBackgroundData> {
-  async function loadVariant(key: BackgroundVariantKey, source: typeof backgroundMobileSource) {
+export async function loadLayoutBackgrounds(
+  { image, background }: Pick<SiteConfig, 'image' | 'background'>,
+): Promise<LayoutBackgroundData> {
+  const paths = {
+    mobile: `background/${background.mobile}`,
+    desktop: `background/${background.desktop}`,
+  };
+
+  async function loadAsset(key: keyof SiteConfig['background']) {
+    const path = paths[key];
+    const source = sources[`/content/${path}`];
+    if (!source) throw new Error(`Invalid background.${key}: cannot load ${path}`);
+
     const aspectRatio = source.width / source.height;
     const inferredWidth = inferCoverWidth(
       RESPONSIVE_VIEWPORT_WIDTHS[key],
@@ -51,16 +64,11 @@ export async function loadLayoutBackgrounds(image: SiteImageConfig): Promise<Lay
   }
 
   const [backgroundMobile, backgroundDesktop, backgroundMobilePreview, backgroundDesktopPreview] = await Promise.all([
-    loadVariant('mobile', backgroundMobileSource),
-    loadVariant('desktop', backgroundDesktopSource),
-    generateImagePreview('background/mobile.jpg', 32),
-    generateImagePreview('background/desktop.jpg', 32),
+    loadAsset('mobile'),
+    loadAsset('desktop'),
+    generateImagePreview(paths.mobile, 32),
+    generateImagePreview(paths.desktop, 32),
   ]);
 
-  return {
-    backgroundMobile,
-    backgroundDesktop,
-    backgroundMobilePreview,
-    backgroundDesktopPreview,
-  };
+  return { backgroundMobile, backgroundDesktop, backgroundMobilePreview, backgroundDesktopPreview };
 }

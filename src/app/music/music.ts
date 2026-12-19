@@ -1,23 +1,14 @@
+import { assertFileName } from '../../shared/validation.ts';
+
 export const MUSIC_VORBIS_MIME_TYPE = 'audio/ogg; codecs="vorbis"';
 
 export function validateMusicFileName(value: unknown): string {
-  if (typeof value !== 'string' || !value.trim()) {
-    throw new Error('Invalid music: expected a non-empty filename');
-  }
-  if (value !== value.trim()) {
-    throw new Error('Invalid music: filename must not have leading or trailing whitespace');
-  }
-  if (value.includes('/') || value.includes('\\')) {
-    throw new Error('Invalid music: filename must not contain path separators');
-  }
-  if (value.includes('..')) {
-    throw new Error('Invalid music: filename must not contain traversal segments');
-  }
-  if (!value.endsWith('.ogg')) {
+  const fileName = assertFileName(value, 'music');
+  if (!fileName.endsWith('.ogg')) {
     throw new Error('Invalid music: filename must use the .ogg extension');
   }
 
-  return value;
+  return fileName;
 }
 
 export interface MusicConfig {
@@ -27,8 +18,11 @@ export interface MusicConfig {
 }
 
 export function resolveMusicConfig(value: unknown): MusicConfig {
-  const fileName = validateMusicFileName(value);
+  return buildMusicConfig(validateMusicFileName(value));
+}
 
+/** Builds playback metadata from a filename already validated by the site config parser. */
+export function buildMusicConfig(fileName: string): MusicConfig {
   return {
     fileName,
     publicPath: `/music/${encodeURIComponent(fileName)}`,

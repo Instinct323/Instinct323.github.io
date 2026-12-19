@@ -1,3 +1,20 @@
+/** Validates a bare filename without silently trimming it. */
+export function assertFileName(value: unknown, key: string): string {
+  if (typeof value !== 'string' || !value.trim()) {
+    throw new Error(`Invalid ${key}: expected a non-empty filename`);
+  }
+  if (value !== value.trim()) {
+    throw new Error(`Invalid ${key}: filename must not have leading or trailing whitespace`);
+  }
+  if (value.includes('/') || value.includes('\\')) {
+    throw new Error(`Invalid ${key}: filename must not contain path separators`);
+  }
+  if (value.includes('..')) {
+    throw new Error(`Invalid ${key}: filename must not contain traversal segments`);
+  }
+  return value;
+}
+
 /** Asserts value is a finite number and returns it. @throws when value is not a finite number. */
 export function assertFiniteNumber(value: unknown, key: string): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) {

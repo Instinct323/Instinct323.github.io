@@ -17,6 +17,11 @@
     }
   },
   "music": "Michishirube.ogg",
+  // Filenames relative to content/background/.
+  "background": {
+    "desktop": "desktop-clean.jpg",
+    "mobile": "mobile-clean.jpg"
+  },
   // Owned by homepage editors; consumed by src/lib/content-loader.ts and home components.
   "home": {
     // Owned by homepage copywriters; consumed by the home hero text model.
@@ -109,7 +114,7 @@
     "startrail": {
       "enabled": true, // Fade the page content and rotate the visible stars during navigation.
       "durationMs": 400, // Star rotation only; the full transition takes 1.5 times this duration.
-      "angleDeg": 10 // Starfield rotation per navigation, in degrees (0, 90].
+      "angleDeg": 18 // Starfield rotation per navigation, in degrees (0, 90].
     },
     "stardust": {
       "enabled": true,

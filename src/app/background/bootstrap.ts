@@ -9,10 +9,6 @@ interface StarfieldMotion {
 
 const controllers = new WeakMap<HTMLCanvasElement, ReturnType<typeof initStarfield> | null>();
 
-function indexAngle(index: number, config: BackgroundEffectsConfig): number {
-  return Math.max(index, 0) * config.startrail.angleDeg * Math.PI / 180;
-}
-
 export function hideCanvases(backgroundCanvas: HTMLCanvasElement, starsCanvas: HTMLCanvasElement): void {
   backgroundCanvas.style.display = 'none';
   starsCanvas.style.display = 'none';
@@ -43,9 +39,10 @@ export function initStarfield(
     throw new Error('Starfield skipped: failed to acquire 2D canvas context');
   }
 
+  const indexAngle = (index: number): number => Math.max(index, 0) * config.startrail.angleDeg * Math.PI / 180;
   const core = initStarfieldCore(
     backgroundCanvas, starsCanvas, config, ctxBg, ctxSt,
-    indexAngle(activeNavigationIndex(document), config),
+    indexAngle(activeNavigationIndex(document)),
   );
   const stopReducedMotion = (): void => {
     if (reduceMotionQuery.matches) core.stopRotation();
@@ -58,7 +55,7 @@ export function initStarfield(
         core.stopRotation();
         return;
       }
-      core.rotateTo(indexAngle(index, config), motion.durationMs);
+      core.rotateTo(indexAngle(index), motion.durationMs);
     },
   };
   reduceMotionQuery.addEventListener('change', stopReducedMotion);
@@ -79,23 +76,20 @@ export function initStarfield(
 
 /** Enhances each shared canvas once, including when a scheduled call overlaps a route swap. */
 export function initStarfieldFromDocument(): () => StarfieldMotion | undefined {
-  let getMotion: () => StarfieldMotion | undefined = () => undefined;
+  let controller: ReturnType<typeof initStarfield> | null | undefined;
   const initialize = (): void => {
     const backgroundCanvas = document.querySelector<HTMLCanvasElement>('.site-stars-background');
     const starsCanvas = document.querySelector<HTMLCanvasElement>('.site-stars');
     if (!backgroundCanvas || !starsCanvas) return;
-    if (controllers.has(starsCanvas)) {
-      getMotion = controllers.get(starsCanvas)?.getMotion ?? getMotion;
-      return;
-    }
+    controller = controllers.get(starsCanvas);
+    if (controller !== undefined) return;
     controllers.set(starsCanvas, null);
 
     try {
       const serializedConfig = starsCanvas.dataset.starfield;
       if (!serializedConfig) throw new Error('Missing data-starfield payload');
-      const controller = initStarfield(backgroundCanvas, starsCanvas, JSON.parse(serializedConfig));
+      controller = initStarfield(backgroundCanvas, starsCanvas, JSON.parse(serializedConfig));
       controllers.set(starsCanvas, controller);
-      getMotion = controller.getMotion;
     } catch (error) {
       console.error('Failed to initialize starfield:', error);
       hideCanvases(backgroundCanvas, starsCanvas);
@@ -105,5 +99,5 @@ export function initStarfieldFromDocument(): () => StarfieldMotion | undefined {
   const schedule = 'requestIdleCallback' in window ? requestIdleCallback : requestAnimationFrame;
   schedule(initialize);
 
-  return () => getMotion();
+  return () => controller?.getMotion();
 }

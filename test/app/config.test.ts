@@ -16,8 +16,29 @@ describe('site configuration parsing', () => {
       .toBe('missing-track.ogg');
   });
 
+  it.each(['jpg', 'jpeg', 'webp', 'png'])('accepts background .%s filenames without requiring assets during parsing', (extension) => {
+    const background = { desktop: `missing-desktop.${extension}`, mobile: `missing-mobile.${extension}` };
+    const config = { ...siteConfig, background };
+
+    expect(parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc').background).toEqual(background);
+  });
+
+  it.each(['desktop', 'mobile'] as const)('rejects invalid background.%s filenames', (device) => {
+    for (const value of [
+      '', ' ', null, 123, ' image.jpg', 'image.jpg ', '../image.jpg',
+      '/image.jpg', 'folder/image.jpg', 'folder\\image.jpg', 'image..jpg',
+      'image.svg', 'image.gif', 'image.jpg?raw', 'image.png#fragment', 'image',
+    ]) {
+      const config = { ...siteConfig, background: { ...siteConfig.background, [device]: value } };
+
+      expect(() => parseSiteConfig(JSON.stringify(config), '/fixture/config.jsonc'))
+        .toThrow(`/fixture/config.jsonc: Invalid background.${device}:`);
+    }
+  });
+
   it.each([
     'metadata.siteUrl', 'metadata.defaultTitle', 'metadata.defaultDescription',
+    'background', 'background.desktop', 'background.mobile',
     'photography.grid', 'photography.grid.columns', 'image', 'home', 'home.featuredMedia.carousel',
     'image.widths.medium', 'image.dprScale.high', 'image.placeholderEffect',
     'home.hero.eyebrow', 'home.layout.contentWidth', 'home.layout.sectionOrder', 'home.layout.editorialGapVariant',
@@ -252,19 +273,32 @@ describe('site configuration parsing', () => {
 });
 
 describe('site configuration file loading', () => {
-  it('rejects missing music and accepts a music file relative to the configuration', () => {
+  it('checks each asset relative to the configuration and rejects directories', () => {
     const directory = mkdtempSync(join(tmpdir(), 'site-config-loader-'));
     const filePath = join(directory, 'config.jsonc');
-    const musicPath = join(directory, 'music', siteConfig.music);
+    const config = { ...siteConfig, background: { desktop: 'desktop.jpg', mobile: 'mobile.png' } };
+    const assets = [
+      ['music', join(directory, 'music', config.music)],
+      ['background.desktop', join(directory, 'background', config.background.desktop)],
+      ['background.mobile', join(directory, 'background', config.background.mobile)],
+    ] as const;
 
     try {
-      writeFileSync(filePath, configText);
-      expect(() => readSiteConfig(filePath))
-        .toThrow(`${filePath}: music: configured asset missing or not a file: ${musicPath}`);
-
+      writeFileSync(filePath, JSON.stringify(config));
       mkdirSync(join(directory, 'music'));
-      writeFileSync(musicPath, '');
-      expect(readSiteConfig(filePath)).toEqual(siteConfig);
+      mkdirSync(join(directory, 'background'));
+      for (const [, path] of assets) writeFileSync(path, '');
+      expect(readSiteConfig(filePath)).toEqual(config);
+
+      for (const [field, path] of assets) {
+        const message = `${filePath}: ${field}: configured asset missing or not a file: ${path}`;
+        rmSync(path);
+        expect(() => readSiteConfig(filePath)).toThrow(message);
+        mkdirSync(path);
+        expect(() => readSiteConfig(filePath)).toThrow(message);
+        rmSync(path, { recursive: true });
+        writeFileSync(path, '');
+      }
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }

@@ -28,6 +28,7 @@ function makeCanvas() {
   const canvas = document.createElement('canvas');
   const ctx = {
     globalAlpha: 1,
+    lineWidth: 1,
     fillStyle: '',
     clearRect: vi.fn(),
     setTransform: vi.fn(),
@@ -89,24 +90,37 @@ function initTrail(initialAngle = 0) {
   return stars;
 }
 
-it.each([[1, 0, 1000, 800], [0, 1, 400, 900], [0, 3, 1000, 800]] as const)('rotates from index %s to %s at %s × %s and preserves the endpoint', (from, index, width, height) => {
+it.each([0, 800000])('sets trail width to 90% of the visible star diameter at %i ms', elapsed => {
+  const stars = initTrail();
+  frame(elapsed);
+  startTrail(1);
+  frame(elapsed + 325);
+  const pointRadius = stars.ctx.arc.mock.calls.at(-1)![2];
+  expect(stars.ctx.lineWidth).toBeCloseTo(2 * pointRadius * 0.9);
+});
+
+it.each([
+  [1, 0, 1000, 800, 500, 800],
+  [0, 1, 400, 900, 400, 450],
+  [0, 1, 800, 800, 800, 400],
+  [0, 3, 1000, 800, 500, 800],
+] as const)('rotates from index %s to %s at %s × %s and preserves the endpoint', (from, index, width, height, centerX, centerY) => {
   vi.stubGlobal('innerWidth', width);
   vi.stubGlobal('innerHeight', height);
   const stars = initTrail(from * Math.PI / 10);
-  const centerX = window.innerWidth / 2;
   const originalX = window.innerWidth / 2;
   const originalY = window.innerHeight / 2;
   startTrail(index);
   frame(325);
-  const arcs = stars.ctx.arc.mock.calls.filter(args => args[0] === centerX);
+  const arcs = stars.ctx.arc.mock.calls.filter(args => args[0] === centerX && args[1] === centerY);
   expect(arcs.length).toBeGreaterThan(0);
   expect(arcs.every(args => args[5] === (index < from))).toBe(true);
   stars.ctx.arc.mockClear();
   frame(650);
   const endpoint = stars.ctx.arc.mock.calls[0].slice(0, 2);
   const angle = (index - from) * Math.PI / 10;
-  expect(endpoint[0]).toBeCloseTo(centerX + (originalX - centerX) * Math.cos(angle) - (originalY - height) * Math.sin(angle));
-  expect(endpoint[1]).toBeCloseTo(height + (originalX - centerX) * Math.sin(angle) + (originalY - height) * Math.cos(angle));
+  expect(endpoint[0]).toBeCloseTo(centerX + (originalX - centerX) * Math.cos(angle) - (originalY - centerY) * Math.sin(angle));
+  expect(endpoint[1]).toBeCloseTo(centerY + (originalX - centerX) * Math.sin(angle) + (originalY - centerY) * Math.cos(angle));
   stars.ctx.arc.mockClear();
   frame(700);
   expect(stars.ctx.arc.mock.calls[0].slice(0, 2)).toEqual(endpoint);
@@ -673,6 +687,10 @@ it.each([
   frame(0);
   frame(1200);
   const [startX, startY] = sky.ctx.createLinearGradient.mock.calls[0];
+  const [leftX, leftY] = sky.ctx.moveTo.mock.calls[0];
+  const [rightX, rightY] = sky.ctx.lineTo.mock.calls[1];
+  const headRadius = sky.ctx.arc.mock.calls[0][2];
+  expect(Math.hypot(leftX - rightX, leftY - rightY)).toBeCloseTo(2 * headRadius * 0.9);
   expect(sky.ctx.globalAlpha).toBe(0);
   for (const progress of [0.25, 0.5, 0.75, 0.999]) {
     frame(1200 + decayMs * progress);

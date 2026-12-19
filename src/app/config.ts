@@ -5,7 +5,7 @@ import { resolveHomePageConfig, type HomePageConfig } from '../shared/config/hom
 import { resolveStardustEffectConfig, type StardustEffectConfig } from '../shared/config/stardust.ts';
 import { resolveSiteImageConfig, type SiteImageConfig } from '../shared/media/config.ts';
 import { computeGalleryWidthsFromGrid, type GridDefinition } from '../shared/media/sizing.ts';
-import { assertObject, assertPositiveInteger, assertString } from '../shared/validation.ts';
+import { assertFileName, assertObject, assertPositiveInteger, assertString } from '../shared/validation.ts';
 import { resolveMeteorEffectConfig, resolveStarfieldEffectConfig, resolveStarTrailEffectConfig } from './background/config.ts';
 import type { BackgroundEffectsConfig } from './background/types.ts';
 import { validateMusicFileName } from './music/music.ts';
@@ -27,10 +27,13 @@ export interface SiteNavigation {
   routes: Record<string, SiteNavRoute>;
 }
 
+const BACKGROUND_DEVICES = ['desktop', 'mobile'] as const;
+
 export interface SiteConfig {
   metadata: SiteMetadata;
   navigation: SiteNavigation;
   music: string;
+  background: Record<typeof BACKGROUND_DEVICES[number], string>;
   home: HomePageConfig;
   image: SiteImageConfig;
   photography: { grid: GridDefinition };
@@ -59,7 +62,7 @@ export function parseSiteConfig(raw: string, filePath: string): SiteConfig {
       throw new SyntaxError(errors.map(({ offset, error }) => `offset ${offset + 1}: error ${error}`).join('; '));
     }
     const config = assertObject<SiteConfig>(parsed, 'site');
-    for (const field of ['metadata', 'navigation', 'photography', 'effects'] as const) {
+    for (const field of ['metadata', 'navigation', 'background', 'photography', 'effects'] as const) {
       assertObject(config[field], field);
     }
     config.metadata.siteUrl = assertString(config.metadata.siteUrl, 'metadata.siteUrl');
@@ -118,6 +121,13 @@ export function parseSiteConfig(raw: string, filePath: string): SiteConfig {
       stardust: resolveStardustEffectConfig(config.effects.stardust),
     };
     validateMusicFileName(config.music);
+    for (const device of BACKGROUND_DEVICES) {
+      const field = `background.${device}`;
+      const fileName = assertFileName(config.background[device], field);
+      if (!/\.(jpg|jpeg|webp|png)$/.test(fileName)) {
+        throw new Error(`Invalid ${field}: filename must use a .jpg, .jpeg, .webp or .png extension`);
+      }
+    }
     return config;
   } catch (error) {
     throw new Error(`${filePath}: ${error instanceof Error ? error.message : String(error)}`);
@@ -126,11 +136,19 @@ export function parseSiteConfig(raw: string, filePath: string): SiteConfig {
 
 export function readSiteConfig(filePath: string = siteConfigPath): SiteConfig {
   const config = parseSiteConfig(readFileSync(filePath, 'utf8'), filePath);
-  const musicPath = join(dirname(filePath), 'music', config.music);
-  try {
-    if (!statSync(musicPath).isFile()) throw new Error('not a file');
-  } catch {
-    throw new Error(`${filePath}: music: configured asset missing or not a file: ${musicPath}`);
+  const root = dirname(filePath);
+
+  function assertAsset(field: string, assetPath: string) {
+    try {
+      if (!statSync(assetPath).isFile()) throw new Error('not a file');
+    } catch {
+      throw new Error(`${filePath}: ${field}: configured asset missing or not a file: ${assetPath}`);
+    }
+  }
+
+  assertAsset('music', join(root, 'music', config.music));
+  for (const device of BACKGROUND_DEVICES) {
+    assertAsset(`background.${device}`, join(root, 'background', config.background[device]));
   }
   return config;
 }
