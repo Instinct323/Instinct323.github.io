@@ -63,6 +63,22 @@ const deckItems: DeckItem[] = settings.deckFields.flatMap((field: HomepageHeroDe
 </section>
 
 <style>
+  @font-face {
+    font-family: "Cormorant Garamond";
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url("./cormorant-garamond-regular.woff2") format("woff2");
+  }
+
+  @font-face {
+    font-family: "Cormorant Garamond";
+    font-style: italic;
+    font-weight: 400;
+    font-display: swap;
+    src: url("./cormorant-garamond-italic.woff2") format("woff2");
+  }
+
   .editorial-hero {
     position: relative;
     display: flex;
@@ -90,7 +106,13 @@ const deckItems: DeckItem[] = settings.deckFields.flatMap((field: HomepageHeroDe
     gap: 1.125rem;
     max-width: 100%;
     color: #d3e6ff;
-    letter-spacing: 0.24em;
+    font-family: "Cormorant Garamond", "Baskerville", "Palatino Linotype", serif;
+    font-size: clamp(22px, 2.1vw, 29px);
+    font-style: italic;
+    font-weight: 400;
+    line-height: 1.2;
+    letter-spacing: 0.015em;
+    text-transform: none;
     text-shadow: 0 1px 12px rgba(7, 14, 36, 0.7);
   }
 
@@ -108,6 +130,13 @@ const deckItems: DeckItem[] = settings.deckFields.flatMap((field: HomepageHeroDe
 
   .title-accent {
     color: #edf5ff;
+    font-family: "Cormorant Garamond", "Baskerville", "Palatino Linotype", serif;
+    font-size: clamp(68px, 7.3vw, 105px);
+    font-style: normal;
+    font-weight: 400;
+    line-height: 0.99;
+    letter-spacing: -0.043em;
+    text-transform: none;
   }
 
   @supports (background-clip: text) or (-webkit-background-clip: text) {
@@ -124,9 +153,12 @@ const deckItems: DeckItem[] = settings.deckFields.flatMap((field: HomepageHeroDe
 
   .deck {
     margin: 0 0 var(--space-stack-sm);
-    font-size: 1.0625rem;
+    font-family: "Segoe UI", "Helvetica Neue", sans-serif;
+    font-size: 12px;
     font-weight: 400;
-    line-height: 1.7;
+    line-height: 1.5;
+    letter-spacing: 0.075em;
+    text-transform: none;
     color: #deebff;
     text-shadow: 0 1px 10px rgba(7, 14, 36, 0.8);
     display: flex;
@@ -138,7 +170,7 @@ const deckItems: DeckItem[] = settings.deckFields.flatMap((field: HomepageHeroDe
 
   .deck .location,
   .deck .org {
-    font-weight: 500;
+    font-weight: 400;
   }
 
   .deck-divider {
@@ -153,6 +185,12 @@ const deckItems: DeckItem[] = settings.deckFields.flatMap((field: HomepageHeroDe
     width: 100%;
     display: flex;
     justify-content: center;
+  }
+
+  @media (max-width: 900px) {
+    .title-accent {
+      font-size: clamp(66px, 9vw, 85px);
+    }
   }
 
   /* Mobile: Simplified elegance */
@@ -173,11 +211,6 @@ const deckItems: DeckItem[] = settings.deckFields.flatMap((field: HomepageHeroDe
       margin: 0 auto;
     }
 
-    .title-accent {
-      font-size: clamp(2.2rem, 12vw, 2.8rem);
-      line-height: 1.06;
-    }
-
     .eyebrow-accent {
       gap: 0.625rem;
     }
@@ -189,12 +222,36 @@ const deckItems: DeckItem[] = settings.deckFields.flatMap((field: HomepageHeroDe
 
     .deck {
       justify-content: center;
-      font-size: 1rem;
-      line-height: 1.6;
     }
 
     .hero-actions:not(:empty) {
       margin-top: 0;
+    }
+  }
+
+  @media (max-width: 600px) {
+    .eyebrow-accent {
+      font-size: clamp(23px, 6.1vw, 29px);
+    }
+
+    .title-accent {
+      font-size: clamp(58px, 15vw, 83px);
+      letter-spacing: -0.05em;
+    }
+
+    .deck {
+      font-size: 10px;
+      letter-spacing: 0.06em;
+    }
+  }
+
+  @media (max-height: 680px) and (min-width: 601px) {
+    .eyebrow-accent {
+      font-size: 22px;
+    }
+
+    .title-accent {
+      font-size: 68px;
     }
   }
 
