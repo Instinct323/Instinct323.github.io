@@ -22,19 +22,15 @@ interface Props {
 const { slides, settings, placeholderEffectName } = Astro.props;
 const totalSlides = slides.length;
 const hasSlides = totalSlides > 0;
-const hasMultiSlides = totalSlides > 1;
-const showArrows = settings.showNavigationArrows && hasMultiSlides;
-const showIndicator = settings.showIndicator && hasMultiSlides;
-const showControls = showArrows || showIndicator;
-const { counterPadLength, visual } = settings;
-const firstProgressWidth = totalSlides > 0 ? (100 / totalSlides) : 100;
+const { counterPadLength, visual, showNavigationArrows, showIndicator } = settings;
 const { slideWidth, inactiveOpacity } = visual;
 // Reuse the existing inline placeholders as light sources; no extra image requests.
 const slidePreviews = await Promise.all(slides.map(slide => generateImagePreview(slide.path, 24)));
 
-const prevIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>`;
-const nextIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>`;
-
+const arrows = [
+  { direction: 'prev', label: settings.prevButtonAriaLabel, points: '15 18 9 12 15 6' },
+  { direction: 'next', label: settings.nextButtonAriaLabel, points: '9 18 15 12 9 6' },
+];
 ---
 
 {hasSlides ? (
@@ -82,30 +78,23 @@ const nextIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"
       ))}
     </div>
 
-    {showControls && (
+    {totalSlides > 1 && (
       <>
-        {showArrows && (
-          <>
-            {/* Floating Minimalist Arrows */}
-            <button
-              type="button"
-              class="nav-arrow nav-arrow--prev"
-              data-testid="carousel-prev"
-              aria-label={settings.prevButtonAriaLabel}
+        {showNavigationArrows && arrows.map(({ direction, label, points }) => (
+          <button
+            type="button"
+            class:list={['nav-arrow', `nav-arrow--${direction}`]}
+            data-testid={`carousel-${direction}`}
+            aria-label={label}
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24"
+              fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
             >
-              <Fragment set:html={prevIcon} />
-            </button>
-
-            <button
-              type="button"
-              class="nav-arrow nav-arrow--next"
-              data-testid="carousel-next"
-              aria-label={settings.nextButtonAriaLabel}
-            >
-              <Fragment set:html={nextIcon} />
-            </button>
-          </>
-        )}
+              <polyline points={points} />
+            </svg>
+          </button>
+        ))}
 
         {showIndicator && (
           <div class="elegant-indicator">
@@ -115,7 +104,7 @@ const nextIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"
               <span class="count-total">{totalSlides.toString().padStart(counterPadLength, '0')}</span>
             </div>
             <div class="indicator-progress">
-               <div class="indicator-progress-fill" style={`width: ${firstProgressWidth}%`} />
+              <div class="indicator-progress-fill" style={`width: ${100 / totalSlides}%`} />
             </div>
           </div>
         )}

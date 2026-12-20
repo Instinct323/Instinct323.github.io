@@ -2,26 +2,24 @@
 import Layout from '~/app/Layout.astro';
 import EditorialHero from '~/features/home/Hero.astro';
 import FeaturedMediaCarousel from '~/features/home/carousel/Carousel.astro';
-import { loadFeaturedSlides } from '~/features/home/home';
+import { heroFontFace, loadFeaturedSlides } from '~/features/home/home';
 import { profile } from '~/shared/content/profile';
 import { siteConfig } from '~/app/site';
 import { imageViewportBootstrap } from '~/shared/media/image-loading';
 
-const homepageConfig = siteConfig.home;
-const featuredSlides = loadFeaturedSlides(siteConfig.image, homepageConfig.featuredMedia, homepageConfig.layout.contentWidth);
-const home = homepageConfig.hero;
-
-const placeholderEffectName = siteConfig.image.placeholderEffect;
-
-const hasSlides = featuredSlides.length > 0;
-const layoutCfg = homepageConfig.layout;
-const sections = layoutCfg.sectionOrder;
+const { hero, editorialHero, featuredMedia, layout } = siteConfig.home;
+const { contentWidth, sectionOrder, editorialGapVariant } = layout;
+const slides = loadFeaturedSlides(siteConfig.image, featuredMedia, contentWidth);
+const heroFonts = sectionOrder.includes('hero') && await Promise.all([
+  heroFontFace('normal', profile.name),
+  heroFontFace('italic', hero.eyebrow),
+]);
 ---
 
-<Layout
-  shell="home"
-  contentWidth={layoutCfg.contentWidth}
->
+<Layout shell="home" contentWidth={contentWidth}>
+  <Fragment slot="head">
+    {heroFonts && <style is:inline set:html={heroFonts.join('')} />}
+  </Fragment>
   <script is:inline slot="head">
     (() => {
       if (document.readyState !== 'loading') return;
@@ -48,35 +46,25 @@ const sections = layoutCfg.sectionOrder;
   </script>
   <script is:inline data-astro-rerun set:html={imageViewportBootstrap} />
   <section class="home-page">
-      <div class:list={[
-        'editorial-layout',
-        'layout-content-container',
-        `editorial-layout--gap-${layoutCfg.editorialGapVariant}`,
-        { 'editorial-layout--solo': !hasSlides },
-      ]}>
-      {sections.map((section) => {
-        if (section === 'hero') {
-          return (
-            <div class="hero-section">
-              <EditorialHero profile={profile} home={home} settings={homepageConfig.editorialHero} />
-            </div>
-          );
-        }
-
-        if (section === 'carousel' && hasSlides) {
-          return (
-            <div class="carousel-section">
-              <FeaturedMediaCarousel
-                slides={featuredSlides}
-                settings={homepageConfig.featuredMedia.carousel}
-                placeholderEffectName={placeholderEffectName}
-              />
-            </div>
-          );
-        }
-
-        return null;
-      })}
+    <div class:list={[
+      'editorial-layout',
+      'layout-content-container',
+      `editorial-layout--gap-${editorialGapVariant}`,
+      { 'editorial-layout--solo': slides.length === 0 },
+    ]}>
+      {sectionOrder.map(section => section === 'hero' ? (
+        <div class="hero-section">
+          <EditorialHero profile={profile} home={hero} settings={editorialHero} />
+        </div>
+      ) : slides.length > 0 && (
+        <div class="carousel-section">
+          <FeaturedMediaCarousel
+            slides={slides}
+            settings={featuredMedia.carousel}
+            placeholderEffectName={siteConfig.image.placeholderEffect}
+          />
+        </div>
+      ))}
     </div>
   </section>
 </Layout>

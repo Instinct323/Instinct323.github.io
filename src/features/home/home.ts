@@ -1,9 +1,25 @@
+import { readFile } from 'node:fs/promises';
+import subsetFont from 'subset-font';
 import type { HomePageConfig, HomePageCarouselSlideWidth, HomePageFeaturedMediaConfig } from '~/shared/config/home';
 import { loadContentImageResolved } from '~/shared/media/image';
 import type { ContentImage, ContentImageOptions, ImagePolicy } from '~/shared/media/types';
 import { mediumImageOptions, MOBILE_BREAKPOINT } from '~/shared/media/sizing';
+import { clamp } from '~/shared/utils';
 
 export type HomeContentWidth = HomePageConfig['layout']['contentWidth'];
+
+export async function heroFontFace(style: 'normal' | 'italic', text: string): Promise<string> {
+  if (!text) return '';
+
+  const variant = style === 'normal' ? 'regular' : 'italic';
+  const source = await readFile(`src/features/home/cormorant-garamond-${variant}.woff2`);
+  const font = await subsetFont(source, text, {
+    targetFormat: 'woff2',
+    preserveNameIds: [0, 13, 14], // Copyright and license metadata.
+  });
+
+  return `@font-face{font-family:"Cormorant Garamond";font-style:${style};font-weight:400;font-display:swap;src:url(data:font/woff2;base64,${font.toString('base64')}) format("woff2")}`;
+}
 
 // Match shell width tokens and the home editorial layout's border-box padding.
 const HOME_CONTAINER_WIDTHS: Record<HomeContentWidth, number> = {
@@ -13,29 +29,22 @@ const HOME_CONTAINER_WIDTHS: Record<HomeContentWidth, number> = {
 };
 const CAROUSEL_TABLET_BREAKPOINT = 1024;
 
-function computeHomeContainerWidth(viewport: number, contentWidth: HomeContentWidth): number {
-  const padding = Math.min(64, Math.max(32, viewport * 0.06));
-  return Math.min(viewport, HOME_CONTAINER_WIDTHS[contentWidth]) - padding;
-}
-
 /** Uses normalized percentages and the largest container in each CSS breakpoint. */
 export function computeCarouselInferredWidths(
   slideWidth: HomePageCarouselSlideWidth,
   contentWidth: HomeContentWidth,
 ): number[] {
-  const containers = {
-    mobile: computeHomeContainerWidth(MOBILE_BREAKPOINT, contentWidth),
-    tablet: computeHomeContainerWidth(
-      Math.min(CAROUSEL_TABLET_BREAKPOINT, HOME_CONTAINER_WIDTHS[contentWidth]),
-      contentWidth,
-    ),
-    desktop: computeHomeContainerWidth(
-      Math.max(CAROUSEL_TABLET_BREAKPOINT + 1, HOME_CONTAINER_WIDTHS[contentWidth]),
-      contentWidth,
-    ),
+  const cap = HOME_CONTAINER_WIDTHS[contentWidth];
+  const width = (viewport: number, percentage: string) => {
+    const container = Math.min(viewport, cap) - clamp(viewport * 0.06, 32, 64);
+    return Math.ceil(container * Number.parseFloat(percentage) / 100);
   };
-  return (Object.keys(containers) as Array<keyof HomePageCarouselSlideWidth>)
-    .map(key => Math.ceil(containers[key] * Number.parseFloat(slideWidth[key]) / 100));
+
+  return [
+    width(MOBILE_BREAKPOINT, slideWidth.mobile),
+    width(Math.min(CAROUSEL_TABLET_BREAKPOINT, cap), slideWidth.tablet),
+    width(Math.max(CAROUSEL_TABLET_BREAKPOINT + 1, cap), slideWidth.desktop),
+  ];
 }
 
 /** Mirrors the home container cap, horizontal padding, and slide-width breakpoints. */

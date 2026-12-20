@@ -1,9 +1,6 @@
 ---
 import type { ResolvedProfileData } from '~/shared/content/profile';
-import type { HomePageHero, HomePageConfig, HomepageHeroDeckField } from '~/shared/config/home';
-
-// Contract: Render the identity-focused hero copy block on the home page,
-// combining profile metadata with home-specific editorial text.
+import type { HomePageHero, HomePageConfig } from '~/shared/config/home';
 
 interface Props {
   profile: ResolvedProfileData;
@@ -12,47 +9,19 @@ interface Props {
 }
 
 const { profile, home, settings } = Astro.props;
-
-const profileName = profile.name.trim();
-const heroEyebrow = home.eyebrow?.trim() ?? '';
-const showDeckDivider = settings.showDeckDivider;
-
-// Keep deck field normalization in one place so template rendering stays linear.
-const deckFieldValues: Record<HomepageHeroDeckField, string> = {
-  location: profile.location.trim(),
-  organization: profile.organization.trim(),
-};
-
-interface DeckItem {
-  className: string;
-  value: string;
-}
-
-const deckItems: DeckItem[] = settings.deckFields.flatMap((field: HomepageHeroDeckField) => {
-  const value = deckFieldValues[field];
-  if (!value) {
-    return [];
-  }
-
-  return [{
-    className: field === 'organization' ? 'org' : 'location',
-    value,
-  }];
-});
 ---
 
 <section data-testid="home-editorial-hero" class="editorial-hero">
   <div class="hero-content">
-    {heroEyebrow && (
-      <p class="site-eyebrow hero-eyebrow-accent eyebrow-accent">{heroEyebrow}</p>
-    )}
-    <h1 class="site-hero-title hero-title-accent title-accent">{profileName}</h1>
+    <p class="site-eyebrow hero-eyebrow-accent eyebrow-accent">{home.eyebrow}</p>
+    <h1 class="site-hero-title hero-title-accent title-accent">{profile.name}</h1>
     <p class="deck">
-      {deckItems.map((item, index) => [
-        // Render separators from index to avoid branching inside data setup.
-        index > 0 && showDeckDivider ? <span class="deck-divider"></span> : null,
-        <span class:list={item.className}>{item.value}</span>,
-      ])}
+      {settings.deckFields.map((field, index) => (
+        <>
+          {index > 0 && settings.showDeckDivider && <span class="deck-divider"></span>}
+          <span class:list={field === 'organization' ? 'org' : field}>{profile[field]}</span>
+        </>
+      ))}
     </p>
     {Astro.slots.has('default') && (
       <div class="hero-actions">
@@ -63,22 +32,6 @@ const deckItems: DeckItem[] = settings.deckFields.flatMap((field: HomepageHeroDe
 </section>
 
 <style>
-  @font-face {
-    font-family: "Cormorant Garamond";
-    font-style: normal;
-    font-weight: 400;
-    font-display: swap;
-    src: url("./cormorant-garamond-regular.woff2") format("woff2");
-  }
-
-  @font-face {
-    font-family: "Cormorant Garamond";
-    font-style: italic;
-    font-weight: 400;
-    font-display: swap;
-    src: url("./cormorant-garamond-italic.woff2") format("woff2");
-  }
-
   .editorial-hero {
     position: relative;
     display: flex;
@@ -97,6 +50,11 @@ const deckItems: DeckItem[] = settings.deckFields.flatMap((field: HomepageHeroDe
     display: flex;
     flex-direction: column;
     align-items: center;
+  }
+
+  .eyebrow-accent,
+  .title-accent {
+    white-space: nowrap;
   }
 
   .eyebrow-accent {
@@ -166,11 +124,6 @@ const deckItems: DeckItem[] = settings.deckFields.flatMap((field: HomepageHeroDe
     align-items: center;
     justify-content: center;
     gap: 0.625rem;
-  }
-
-  .deck .location,
-  .deck .org {
-    font-weight: 400;
   }
 
   .deck-divider {
