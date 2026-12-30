@@ -1,6 +1,6 @@
 # Instinct323.github.io
 
-Personal site built with Astro and published to GitHub Pages.
+Personal site built with Astro and hosted on [Cloudflare Pages](https://instinct323-github-io.pages.dev/).
 
 ## Quick Start
 
@@ -36,6 +36,10 @@ Routes compose the shell and page features. Features stay independent of each ot
 Release validation, in order: `bun run check`, `bun run test`, then `bun run test:site` (which checks output from `check`).
 
 `bun run test` uses the `node` on `PATH`. Local `node` may be a Bun symlink; CI uses real Node, where `import.meta.env` is undefined, so `vitest.config.ts` inlines `astro` and `@astrojs/runtime`. Keep both entries.
+
+## Deployment
+
+Cloudflare Pages builds with `bun run build` and publishes `dist`. GitHub Pages must use GitHub Actions as its publishing source; its workflow validates and publishes the site.
 
 ## References
 
